@@ -5,7 +5,7 @@ processEnvironment[environment_List]:=Module[{inherited},
 ];
 
 runExternal[command_List,directory_String,stem_String,environment_:{}]:=Module[{r},
- r=Check[RunProcess[command,All,"",ProcessDirectory->directory,ProcessEnvironment->processEnvironment[environment]],$Failed];
+ r=Check[RunProcess[command,All,ProcessDirectory->directory,ProcessEnvironment->processEnvironment[environment]],$Failed];
  If[r===$Failed,Return[fail["ExternalProcess","Could not start external program."]]];
  Export[FileNameJoin[{directory,stem<>".stdout.log"}],r["StandardOutput"],"Text"];
  Export[FileNameJoin[{directory,stem<>".stderr.log"}],r["StandardError"],"Text"];
