@@ -4,7 +4,7 @@ root=Environment["FM2_ROOT"];If[!StringQ[root],root=DirectoryName[DirectoryName[
 out=Environment["FM2_OUTPUT"];If[!StringQ[out]||out==="",Print["Set FM2_OUTPUT to a new validation directory."];Exit[2]];
 Get[root<>"/src/wolfram/FeAmMatch2.wl"];Get[root<>"/src/check/support/LocalOneLoopPoles.wl"];
 If[!DirectoryQ[out],CreateDirectory[out,CreateIntermediateDirectories->True]];
-cfg=FeAmMatch2`Private`resolveToolchain[Import[Environment["FM2_TOOLCHAIN"],"RawJSON"]];
+cfg=FeAmMatch2`Private`resolveToolchain[Import[Environment["FM2_CHECK_TOOLCHAIN"],"RawJSON"]];
 checks=<||>;check[name_,condition_]:=(AssociateTo[checks,name->TrueQ[condition]];Print[name," : ",checks[name]]);
 e=FeAmMatch2`Model`eps;q=FeAmMatch2`Model`q1;p=FeAmMatch2`Model`p1;
 cv[x_,n_]:=FeAmMatch2`Private`localPoleUVConvergentQ[x,q,{q,p},n,e];

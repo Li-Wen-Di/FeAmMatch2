@@ -46,20 +46,6 @@
   "sunset": {
     "source": "User-provided sunset/proc.h",
     "changes": [],
-    "sha256": "d3d64fbaad0e58d285bd996102b0278afbd45863d7e56c3b4145a3f9ddff0c4d"
-  },
-  "form": {
-    "version": "5.0.2",
-    "release": "https://github.com/form-dev/form/releases/tag/v5.0.2",
-    "archives": {
-      "macos-arm64": "fe2cdcd3590516e747009730a69fe6d4d6150c997d019db5c268333c32e9d17c",
-      "macos-x86_64": "5ce91a55c71115afa52b29f18e4875566c5022b4060965142b785a987619b17b",
-      "linux-arm64": "52e063ba4af5946990b53c8b9e761ab9dd435b9b722f6209e8137ea61bde0ddc",
-      "linux-x86_64": "93436bd74a5fda1cbb7149d73c3d49812ee35f2eb8e4774ad4167a972405ac96"
-    }
-  },
-  "qgraf": {
-    "version": "4.0.5",
-    "source_sha256": "9c85c442f44e8bd9b53f3298307777b31e85df7ee026ff4e8cab7b38a7b29f39"
+    "sha256": "774c6b9ae574f75c963536813564e06566f4c42e59d2742fbd78d5c2c2bdf485"
   }
 }

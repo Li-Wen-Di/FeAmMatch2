@@ -322,23 +322,75 @@ def normalize_ufo(request):
             'statistics': {'particles': len(metadata['masses']), 'vertices': len(metadata['vertices'])}}
 
 
+def apply_qgraf_preselection(control, policy, propagator_fields):
+    """Translate graph-policy predicates that have an exact QGRAF counterpart."""
+    validate_policy(policy)
+
+    def present(fields):
+        names = sorted(set(fields) & propagator_fields)
+        if any(not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name) for name in names):
+            raise ValueError("Invalid QGRAF field name for graph preselection")
+        return names
+
+    rules = []
+    if policy["matching_object"] == "1PI":
+        def append_onepi(match):
+            options = [option.strip() for option in match[2].split(",") if option.strip()]
+            if "onepi" not in options:
+                options.append("onepi")
+            return match[1] + ", ".join(options) + ";"
+
+        control, count = re.subn(r"(?m)^([ \t]*options[ \t]*=[ \t]*)([^;]*);",
+                                 append_onepi, control)
+        if count != 1:
+            raise ValueError("Expected one QGRAF options statement")
+        rules.append("options:onepi")
+    else:
+        light = present(policy["light_fields"])
+        if light:
+            rules.append(f"true = bridge[{', '.join(light)}, 0, 0];")
+
+    external_only = present(policy.get("external_only_fields", []))
+    if external_only:
+        rules.append(f"true = iprop[{', '.join(external_only)}, 0, 0];")
+
+    statements = [rule for rule in rules if rule.startswith("true =")]
+    if statements:
+        control = control.rstrip() + "\n" + "\n".join(statements) + "\n"
+    return control, rules
+
+
 def qgraf_run(request):
     directory = Path(request['directory']); path = directory / 'model.qgraf'
     text = path.read_text(); lines = text.splitlines(keepends=True); vertices = []
     for line in lines:
         if line.lstrip().startswith('[') and ';' in line:
             vertices.extend(w.strip() for w in line.split(';', 1)[0].strip()[1:].split(','))
-    used = set(vertices); out = []; removed = []
+    used = set(vertices); out = []; removed = []; propagator_fields = set()
     for line in lines:
         match = re.fullmatch(r'\s*\[\s*(\w+)\s*,\s*(\w+)\s*,\s*[+-]\s*\]\s*', line)
         if match and not (set(match.groups()) & used):
             removed.append(match.groups())
         else:
             out.append(line)
+            if match:
+                propagator_fields.update(match.groups())
     before = sha(path)
     if removed:
         shutil.copy2(path, directory / 'model.qgraf.before-prune')
         path.write_text(''.join(out))
+    card_path = directory / 'process.json'
+    card = json.loads(card_path.read_text()) if card_path.is_file() else {}
+    preselect = card.get('fm2_qgraf_preselection', False)
+    if type(preselect) is not bool:
+        raise ValueError("QGRAF preselection switch must be boolean")
+    rules = []
+    if preselect:
+        control_path = directory / 'qgraf.dat'
+        control, rules = apply_qgraf_preselection(
+            control_path.read_text(), card['fm2_graph_policy'], propagator_fields)
+        control_path.write_text(control)
+        shutil.copy2(control_path, directory / 'qgraf.used.dat')
     process = subprocess.run([request['executable'], 'qgraf.dat'], cwd=directory, capture_output=True, text=True)
     (directory/'qgraf.stdout.log').write_text(process.stdout)
     (directory/'qgraf.stderr.log').write_text(process.stderr)
@@ -347,8 +399,16 @@ def qgraf_run(request):
     output = directory/'qgraf_out.dat'
     if not output.is_file():
         raise ValueError('QGRAF did not produce qgraf_out.dat')
-    return {'artifacts': [artifact(path)],
-            'statistics': {'output_sha256': sha(output), 'removed_unused_fields': removed, 'before_sha256': before, 'after_sha256': sha(path)}}
+    # FeAmGen removes the transient model file after QGRAF returns.
+    model_used = directory / 'model.qgraf.used'
+    shutil.copy2(path, model_used)
+    artifacts = [artifact(model_used)]
+    if preselect:
+        artifacts.append(artifact(directory / 'qgraf.used.dat'))
+    return {'artifacts': artifacts, 'statistics': {
+        'output_sha256': sha(output), 'removed_unused_fields': removed,
+        'before_sha256': before, 'after_sha256': sha(path), 'preselection_rules': rules,
+    }}
 
 
 def execute(request):

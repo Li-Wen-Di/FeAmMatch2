@@ -1,14 +1,16 @@
 M$ModelName = "DraftUserUV";
 M$ClassesDescription = {
  S[1] == {ClassName -> H, SelfConjugate -> True, Mass -> {M,1000}, Width -> 0, FullName -> "heavy"},
- S[2] == {ClassName -> phi, SelfConjugate -> True, Mass -> {m,1}, Width -> 0, FullName -> "light"}
+ S[2] == {ClassName -> phi, SelfConjugate -> True, Mass -> {mL,1}, Width -> 0, FullName -> "light"}
 };
 M$Parameters = {
  M == {ParameterType -> External, ComplexParameter -> False, Value -> 1000},
- m == {ParameterType -> External, ComplexParameter -> False, Value -> 1},
- lp == {ParameterType -> External, ComplexParameter -> False, Value -> 1/10},
- g == {ParameterType -> External, ComplexParameter -> False, Value -> 3/10},
- a == {ParameterType -> External, ComplexParameter -> False, Value -> 200}
+ mL == {ParameterType -> External, ComplexParameter -> False, Value -> 1},
+ lambda0 == {ParameterType -> External, ComplexParameter -> False, Value -> 1/10},
+ lambda2 == {ParameterType -> External, ComplexParameter -> False, Value -> 3/10},
+ lambda1 == {ParameterType -> External, ComplexParameter -> False, Value -> 200},
+ kappaH == {ParameterType -> External, ComplexParameter -> False, Value -> 100},
+ lambdaH == {ParameterType -> External, ComplexParameter -> False, Value -> 1/5}
 };
 Ltot := Block[{mu}, del[H,mu]^2/2+del[phi,mu]^2/2
- -M^2 H^2/2-m^2 phi^2/2-lp phi^4/24-g H^2 phi^2/4-a H phi^2/2];
+ -M^2 H^2/2-mL^2 phi^2/2-lambda0 phi^4/24-lambda2 H^2 phi^2/4-lambda1 H phi^2/2-kappaH H^3/6-lambdaH H^4/24];

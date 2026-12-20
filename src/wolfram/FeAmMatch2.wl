@@ -16,6 +16,7 @@ SubstituteScalarFields::usage="SubstituteScalarFields[action,fieldRules,fields,d
 MatchTheoryTree::usage="MatchTheoryTree[task] eliminates canonical massive scalar fields and solves the supplied Green responses without a process-specific projection.";
 DeriveBasisConversion::usage="DeriveBasisConversion[green,physical,request] builds the scalar local-field-redefinition problem; it does not read user reduction rules.";
 ApplyBasisConversion::usage="ApplyBasisConversion[conversion,coefficientRules] solves the weighted full-action field transformation and returns the physical action and coefficients.";
+ReconstructPhysicalCoefficients::usage="ReconstructPhysicalCoefficients[map,greenRules] applies an exported physical coefficient map to the Green coefficients.";
 CanonicalizeFields::usage="CanonicalizeFields[theory,action,h,loops] derives the kinetic matrix and its inverse square root through the requested loop order.";
 ResolvePhysicalBasis::usage="ResolvePhysicalBasis[eft,request,directory,config] resolves an explicit physical action or runs ABC4EFT in an isolated kernel for real scalar singlets.";
 IntegrateTheoryTask::usage="IntegrateTheoryTask[theory,export,generation,task,config] integrates actual off-shell scalar amplitudes with all independent external momenta preserved.";
@@ -54,7 +55,7 @@ $loadedWolframSources=Association[Table[FileNameTake[f]->IntegerString[FileHash[
 
 DefaultToolchain[config_Association:<||>]:=Join[<|
  "OPITeRDirectory"->FileNameJoin[{DirectoryName[$packageFile,3],"packages","opiter","opiter"}],
- "SunsetHeader"->FileNameJoin[{DirectoryName[$packageFile,3],"packages","sunset","proc.h"}]|>,config];
+ "SunsetHeader"->FileNameJoin[{DirectoryName[$packageFile,3],"packages","sunsetIBP.h"}]|>,config];
 ClearAll[fail, formText, readExpression];
 fail[tag_,message_]:=Failure[tag,<|"MessageTemplate"->message|>];
 
@@ -80,58 +81,7 @@ formText[SP[a_,b_]]:="("<>formText[a]<>"."<>formText[b]<>")";
 formText[VacuumDenominator[r_,m_,n_]]:="fmVD("<>StringRiffle[formText/@{r,m,n},","]<>")";
 formText[x_VacuumIntegral]:="F("<>StringRiffle[formText/@(List@@x),","]<>")";
 formText[_]:=$Failed;
-
-RunFORMTask[source_String,config_Association]:=Module[
- {exe,root,job,assets,result,manifest,paths,name,path,cacheActive,key,cached,started=AbsoluteTime[],output,valid},
- exe=Lookup[config,"FORMExecutable",Missing["FORMExecutable"]];
- root=Lookup[config,"WorkingDirectory",Missing["WorkingDirectory"]];
- If[!StringQ[exe]||!FileExistsQ[exe]||!StringQ[root],Return[fail["Configuration","Declare FORMExecutable and WorkingDirectory."]]];
- If[!DirectoryQ[root],CreateDirectory[root,CreateIntermediateDirectories->True]];
- assets=Lookup[config,"Assets",<||>];
- If[!AssociationQ[assets],Return[fail["Assets","Assets must map safe local names to files or directories."]]];
- paths=<||>;
- Do[
-  If[!StringQ[name]||StringContainsQ[name,".."]||StringContainsQ[name,"/"]||StringContainsQ[name,"\\"],Return[fail["Assets","Asset names must be local basenames."]]];
-  path=assets[name];
-  If[!StringQ[path]||!FileExistsQ[path],Return[fail["Assets","A declared external asset does not exist."]]];
-  AssociateTo[paths,name-><|"source"->ExpandFileName[path],"sha256"->If[DirectoryQ[path],
-    Association[Map[Function[f,StringDrop[f,StringLength[ExpandFileName[path]]+1]->IntegerString[FileHash[f,"SHA256"],16,64]],FileNames["*",ExpandFileName[path],Infinity]//Select[#,FileType[#]===File&]&]],
-    IntegerString[FileHash[path,"SHA256"],16,64]]|>],
-  {name,Keys[assets]}];
- (* Reuse only exact FORM source/tool/asset requests from this RunMatching call.
-    The original output and job source must still match their recorded hashes.
-    No persistent reference results or model-dependent integral tables are used. *)
- cacheActive=TrueQ[Lookup[config,"ReuseFORMTasks",True]]&&AssociationQ[$formTaskCache]&&StringContainsQ[source,"#write <result.out>"];
- key=IntegerString[Hash[{source,ExpandFileName[exe],FileHash[exe,"SHA256"],paths,TrueQ[Lookup[config,"RetainAssetCopies",True]]},"SHA256"],16,64];
- If[cacheActive&&KeyExistsQ[$formTaskCache,key],cached=$formTaskCache[key];
-  output=FileNameJoin[{cached["Manifest"]["directory"],"result.out"}];
-  valid=FileExistsQ[output]&&FileExistsQ[FileNameJoin[{cached["Manifest"]["directory"],"job.frm"}]]&&
-   IntegerString[FileHash[output,"SHA256"],16,64]===cached["OutputSHA256"]&&
-   IntegerString[FileHash[FileNameJoin[{cached["Manifest"]["directory"],"job.frm"}],"SHA256"],16,64]===cached["Manifest"]["source_sha256"];
-  If[TrueQ[valid],If[AssociationQ[$formExecutionStats],AssociateTo[$formExecutionStats,"Hits"->($formExecutionStats["Hits"]+1)]];
-   Return[Join[cached["Manifest"],<|"Cache"->"same_run_verified_hit","OutputSHA256"->cached["OutputSHA256"]|>]]]];
- job=FileNameJoin[{ExpandFileName[root],"form-"<>CreateUUID[]}];CreateDirectory[job];
- Do[path=assets[name];If[DirectoryQ[path],CopyDirectory[path,FileNameJoin[{job,name}]],CopyFile[path,FileNameJoin[{job,name}]]],{name,Keys[assets]}];
- Export[FileNameJoin[{job,"job.frm"}],source,"Text"];
- result=RunProcess[{ExpandFileName[exe],"job.frm"},All,ProcessDirectory->job];
- If[!AssociationQ[result],Return[fail["Process","FORM failed to start."]]];
- Export[FileNameJoin[{job,"stdout.log"}],result["StandardOutput"],"Text"];
- Export[FileNameJoin[{job,"stderr.log"}],result["StandardError"],"Text"];
- manifest=<|"schema"->"feammatch2.form-stage.v1","directory"->job,
-   "adapter_sha256"->IntegerString[Hash[Import[$packageFile,"Text"]<>StringJoin[Import[#,"Text"]&/@FileNames["*.wl",DirectoryName[$packageFile]]],"SHA256"],16,64],
-   "exit_code"->result["ExitCode"],"source_sha256"->IntegerString[FileHash[FileNameJoin[{job,"job.frm"}],"SHA256"],16,64],
-   "executable"->ExpandFileName[exe],"executable_sha256"->IntegerString[FileHash[exe,"SHA256"],16,64],"assets"->paths|>;
- AssociateTo[manifest,"asset_copies_retained"->TrueQ[Lookup[config,"RetainAssetCopies",True]]];
- Export[FileNameJoin[{job,"manifest.json"}],manifest,"RawJSON"];
- If[!TrueQ[Lookup[config,"RetainAssetCopies",True]],Do[
-   path=FileNameJoin[{job,name}];
-   If[DirectoryQ[path],DeleteDirectory[path,DeleteContents->True],DeleteFile[path]],{name,Keys[assets]}]];
- If[result["ExitCode"]!=0,Return[Failure["FORMFailed",<|"MessageTemplate"->"FORM returned a nonzero exit code.","Directory"->job,"ExitCode"->result["ExitCode"]|>]]];
- If[AssociationQ[$formExecutionStats],AssociateTo[$formExecutionStats,{"Executed"->($formExecutionStats["Executed"]+1),"ExecutionSeconds"->($formExecutionStats["ExecutionSeconds"]+N[AbsoluteTime[]-started])}]];
- output=FileNameJoin[{job,"result.out"}];
- If[cacheActive&&FileExistsQ[output],AssociateTo[$formTaskCache,key-><|"Manifest"->manifest,"OutputSHA256"->IntegerString[FileHash[output,"SHA256"],16,64]|>]];
- manifest
-];
+expandTerms[expr_]:=Module[{expanded=Expand[expr]},If[Head[expanded]===Plus,List@@expanded,{expanded}]];
 
 readExpression[path_]:=Module[{text,held},
  If[!FileExistsQ[path],Return[fail["Output","FORM did not write the declared output."]]];
@@ -143,8 +93,8 @@ readExpression[path_]:=Module[{text,held},
    FeAmMatch2`FORM`rat->Divide,FeAmMatch2`FORM`ddts->SP,FeAmMatch2`FORM`fmVD->VacuumDenominator,FeAmMatch2`FORM`fmImag->I,Dot->SP}]
 ];
 
-ReduceSunset[idx_List,masses_List,config_Association]:=Module[
- {a=idx,m=masses,perms,permutation,proc,lambda,header,symbols,rules,back,mtxt,source,job,expr,nmax,cfg},
+prepareSunsetReduction[idx_List,masses_List,config_Association]:=Module[
+ {a=idx,m=masses,perms,permutation,proc,lambda,header,symbols,rules,back,mtxt,source,nmax,cfg},
  If[Length[a]!=3||Length[m]!=3||!AllTrue[a,IntegerQ[#]&&#>=0&],Return[fail["Indices","Supply three nonnegative integer powers and three masses."]]];
  If[And@@(TrueQ[PossibleZeroQ[#]]&/@m),Return[<|"Expression"->0,"Stage"->"scaleless_vacuum","PhysicalCoefficients"->Null|>]];
  If[AnyTrue[m,NumericQ[#]&&(!TrueQ[Im[#]==0]||TrueQ[#<0])&],Return[fail["Masses","Numeric masses must be real and nonnegative."]]];
@@ -171,17 +121,14 @@ ReduceSunset[idx_List,masses_List,config_Association]:=Module[
   StringRiffle[Join[ToString/@a,mtxt],","]<>");\n"<>
   If[Min[a]>0,"#call "<>proc<>"\n",""]<>
   "#call OneLoopRecursion\nid F(0,m1?)=0;\n.sort\nFormat Mathematica;\n#write <result.out> \"%E\",Result\n.end\n";
- cfg=Join[config,<|"Assets"-><|"sunset-proc.h"->header|>|>];job=RunFORMTask[source,cfg];
- If[FailureQ[job],Return[job]];
- expr=readExpression[FileNameJoin[{job["directory"],"result.out"}]];
- If[FailureQ[expr],Return[expr]];expr=expr/.back;
- If[!FreeQ[expr,VacuumIntegral[x_Integer,y_Integer,z_Integer,___]/;{x,y,z}!={1,1,1}],Return[fail["UnreducedIntegral","A non-master sunset remained after reduction."]]];
- <|"Expression"->expr,"Stage"->"exact_D_vacuum_reduced","Recurrence"->proc,
-   "Job"->job,"PhysicalCoefficients"->Null|>
+ cfg=Join[config,<|"Assets"-><|"sunset-proc.h"->header|>|>];
+ <|"Source"->source,"Config"->cfg,"BackRules"->back,"Recurrence"->proc|>
 ];
 
+ReduceSunset[idx_List,masses_List,config_Association]:=runVacuumReduction[prepareSunsetReduction[idx,masses,config]];
+
 ReduceVacuumTensor[polynomial_,loops_List,external_List,config_Association]:=Module[
- {opiter,all,symbols,rules,back,terms,parts,slots,remaining,powers,n,pair,lp,ep,rank=0,strings={},str,source,cfg,job,expr},
+ {opiter,all,symbols,rules,back,parts,mixedSPs,mixedPairs,coeffRules,slots,powers,rem,n,rank=0,strings={},str,source,cfg,job,expr,retainAssets,incDir},
  If[Length[loops]<1||Length[loops]>2||Length[DeleteDuplicates[Join[loops,external]]]!=Length[Join[loops,external]],Return[fail["Momenta","Declare one or two distinct loop momenta and disjoint external momenta."]]];
  all=Join[loops,external];
  If[!AllTrue[all,Head[#]===Symbol&],Return[fail["Momenta","Momentum names must be symbols."]]];
@@ -190,36 +137,37 @@ ReduceVacuumTensor[polynomial_,loops_List,external_List,config_Association]:=Mod
   If[!StringQ[formText[polynomial]],Return[fail["TensorCoefficient","Unsupported scalar coefficient."]]];
   Return[<|"Expression"->polynomial,"Stage"->"exact_D_scalar_numerator","Rank"->0,"PhysicalCoefficients"->Null|>]];
  If[!AllTrue[parts,Length[#]===2&&AllTrue[List@@#,MemberQ[all,#]&]&]||!PolynomialQ[polynomial,parts],Return[fail["TensorPolynomial","Use a polynomial in scalar products of the declared momenta."]]];
+ mixedSPs=Select[parts,Xor[MemberQ[loops,#[[1]]],MemberQ[loops,#[[2]]]]&];
+ If[mixedSPs==={},Return[<|"Expression"->polynomial,"Stage"->"exact_D_scalar_numerator","Rank"->0,"PhysicalCoefficients"->Null|>]];
+ mixedPairs=Table[With[{lp=If[MemberQ[loops,pair[[1]]],pair[[1]],pair[[2]]]},{lp,If[lp===pair[[1]],pair[[2]],pair[[1]]]}],{pair,mixedSPs}];
+ If[!AllTrue[mixedPairs,MemberQ[external,#[[2]]]&],Return[fail["TensorMomentum","Undeclared external momentum."]]];
  opiter=Lookup[DefaultToolchain[config],"OPITeRDirectory",Missing[]];
  If[!StringQ[opiter]||!FileExistsQ[FileNameJoin[{opiter,"opiter.frm"}]],Return[fail["OPITeR","Declare a directory containing opiter.frm."]]];
  symbols=DeleteDuplicates[Cases[{polynomial,all},x_Symbol/;x=!=D,Infinity]];
  rules=Join[MapIndexed[#1->Symbol["fmV"<>ToString[First[#2]]]&,all],
     MapIndexed[#1->Symbol["fmC"<>ToString[First[#2]]]&,Complement[symbols,all,{SP}]]];
  back=rules/.Rule[x_,y_]:>Rule[Symbol["FeAmMatch2`FORM`"<>SymbolName[y]],x];
- terms=If[Head[Expand[polynomial]]===Plus,List@@Expand[polynomial],{Expand[polynomial]}];
+ coeffRules=CoefficientRules[polynomial,mixedSPs];
  Do[
-  slots={};remaining=term;
-  Do[
-   powers=Exponent[term,pair];
-   If[!IntegerQ[powers]||powers<0,Return[fail["TensorPolynomial","Tensor input must be a polynomial in scalar products."]]];
-   If[Xor[MemberQ[loops,pair[[1]]],MemberQ[loops,pair[[2]]]],
-    lp=If[MemberQ[loops,pair[[1]]],pair[[1]],pair[[2]]];ep=If[lp===pair[[1]],pair[[2]],pair[[1]]];
-    If[!MemberQ[external,ep],Return[fail["TensorMomentum","Undeclared external momentum."]]];
-    slots=Join[slots,ConstantArray[{lp,ep},powers]];remaining=remaining/pair^powers],
-   {pair,Cases[term,_SP,{0,Infinity}]//DeleteDuplicates}];
+  {powers,rem}={First[row],Last[row]};
+  If[TrueQ[rem===0],Continue[]];
+  slots=Flatten[MapThread[If[#2===0,{},ConstantArray[#1,#2]]&,{mixedPairs,powers}],1];
   n=Length[slots];rank=Max[rank,n];
   If[n>20,Return[fail["TensorRank","Installed OPITeR projector tables support rank at most 20."]]];
-  str=formText[remaining/.rules];If[!StringQ[str],Return[fail["TensorSyntax","Unsupported tensor coefficient."]]];
+  str=formText[rem/.rules];If[!StringQ[str],Return[fail["TensorSyntax","Unsupported tensor coefficient."]]];
   AppendTo[strings,str<>"*proj("<>If[n==0,"1",StringRiffle[MapIndexed[formText[#1[[2]]/.rules]<>"(mu"<>ToString[First[#2]]<>")"&,slots],"*"]]<>")*ext()*loop("<>StringRiffle[formText/@(loops/.rules),","]<>")"<>
     StringJoin[MapIndexed["*"<>formText[#1[[1]]/.rules]<>"(mu"<>ToString[First[#2]]<>")"&,slots]]],
-  {term,terms}];
+  {row,coeffRules}];
  If[rank===0,Return[<|"Expression"->polynomial,"Stage"->"exact_D_scalar_numerator","Rank"->0,"PhysicalCoefficients"->Null|>]];
- source="#: IncDir opiter\n#include- opiter.frm\nOff Statistics;\nVectors "<>StringRiffle[formText/@(all/.rules),","]<>";\nSymbols fmImag;\n"<>
+ retainAssets=TrueQ[Lookup[config,"RetainAssetCopies",True]];
+ incDir=If[retainAssets,"opiter",ExpandFileName[opiter]];
+ source="#: IncDir "<>incDir<>"\n#include- opiter.frm\nOff Statistics;\nVectors "<>StringRiffle[formText/@(all/.rules),","]<>";\nSymbols fmImag;\n"<>
    If[Length[Complement[symbols,all,{SP}]]>0,"Symbols "<>StringRiffle[SymbolName/@(Complement[symbols,all,{SP}]/.rules),","]<>";\n",""]<>
    "L Result="<>StringRiffle[strings,"+" ]<>";\n#call opiter\n#call symmetrise\n"<>
    StringJoin[Flatten[Table["id ddts("<>formText[a/.rules]<>","<>formText[b/.rules]<>")="<>formText[SP[a,b]/.rules]<>";\n",{a,loops},{b,loops}]]]<>
    "id ext()=1;\nid loop(?a)=1;\n.sort\nFormat Mathematica;\n#write <result.out> \"%E\",Result\n.end\n";
- cfg=Join[config,<|"Assets"-><|"opiter"->opiter|>|>];job=RunFORMTask[source,cfg];
+ cfg=If[retainAssets,Join[config,<|"Assets"-><|"opiter"->opiter|>|>],Join[config,<|"ReadOnlyAssets"-><|"opiter"->opiter|>|>]];
+ job=RunFORMTask[source,cfg];
  If[FailureQ[job],Return[job]];expr=readExpression[FileNameJoin[{job["directory"],"result.out"}]];
  If[FailureQ[expr],Return[expr]];expr=expr/.back/.SP[a_,b_]:>SP@@Sort[{a,b}];
  <|"Expression"->expr,"Stage"->"exact_D_vacuum_tensor_reduced","Rank"->rank,"Job"->job,"PhysicalCoefficients"->Null|>
@@ -227,6 +175,7 @@ ReduceVacuumTensor[polynomial_,loops_List,external_List,config_Association]:=Mod
 
 Get[FileNameJoin[{DirectoryName[$packageFile],"HardExpansion.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"Precision.wl"}]];
+Get[FileNameJoin[{DirectoryName[$packageFile],"FORMJobs.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"VacuumReduction.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"UVPoles.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"MasterIntegrals.wl"}]];
@@ -245,6 +194,7 @@ Get[FileNameJoin[{DirectoryName[$packageFile],"BasisConversion.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"PhysicalBasis.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"TheoryAmplitudes.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"DiagramCounterterms.wl"}]];
+Get[FileNameJoin[{DirectoryName[$packageFile],"RunReports.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"TheoryRunner.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"AuxiliaryGreen.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"InsertionTheory.wl"}]];

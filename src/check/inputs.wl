@@ -27,6 +27,18 @@ record["violated_Z2_rejected",FailureQ[LoadUVModel[Join[uv,<|"Symmetries"->{<|"T
 record["unimplemented_group_rejected",FailureQ[LoadUVModel[Join[uv,<|"Symmetries"->{<|"Type"->"O(N)","Charges"-><||>|>}|>]]]];
 record["implicit_multiplicity_rejected",FailureQ[LoadUVModel[Join[uv,<|"Fields"->ReplacePart[uv["Fields"],1->Join[First[uv["Fields"]],<|"Multiplicity"->2|>]]|>]]]];
 record["unsupported_dimension_rejected",FailureQ[CreateMatchingTask[uv,eft,<|"MaxDimension"->8|>]]];
+(* Cross-model symbol collision checks: only matched light fields may share names. *)
+mUV=First[Select[uv["Fields"],#["Role"]==="light"&]]["Mass"];
+mEFT=First[eft["Fields"]]["Mass"];
+badEftMass=LoadEFTModel[Join[eft,<|"Fields"->ReplacePart[eft["Fields"],1->Join[First[eft["Fields"]],<|"Mass"->mUV|>]],
+ "Parameters"->Join[KeyDrop[eft["Parameters"],mEFT],<|mUV-><|"Dimension"->1,"Value"->1|>|>]|>]];
+record["cross_model_mass_collision_rejected",FailureQ[CreateMatchingTask[uv,badEftMass,<|"Loops"->1|>]]&&First[CreateMatchingTask[uv,badEftMass,<|"Loops"->1|>]]==="CrossModelSymbolCollision"];
+badEftReserved=LoadEFTModel[<|"Schema"->"feammatch2.theory.v2","Name"->"BadReserved",
+ "Fields"->{<|"Name"->"phi","Symbol"->Symbol["Global`phi"],"Role"->"light","Mass"->Symbol["Global`mG"]|>},
+ "Parameters"-><|Symbol["Global`mG"]-><|"Dimension"->1|>,Symbol["Global`h"]-><|"Dimension"->2|>|>,
+ "WilsonCoefficients"->{Symbol["Global`h"]},
+ "Lagrangian"->ScalarJet[Symbol["Global`phi"],{mu}]^2/2-Symbol["Global`h"] Symbol["Global`phi"]^2/2|>];
+record["reserved_export_symbol_rejected",FailureQ[CreateMatchingTask[uv,badEftReserved,<|"Loops"->0|>]]&&First[CreateMatchingTask[uv,badEftReserved,<|"Loops"->0|>]]==="ReservedExportSymbol"];
 If[AssociationQ[response],Put[response,out<>"/response.wl"]];
 report=<|"passed"->And@@Values[checks],"checks"->checks,"details"->details|>;
 Export[out<>"/report.json",report,"RawJSON"];Print["SUMMARY ",Count[Values[checks],True],"/",Length[checks]];

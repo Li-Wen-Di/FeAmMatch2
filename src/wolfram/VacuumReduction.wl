@@ -1,6 +1,6 @@
 (* Exact-D dispatch. No generic four-dimensional master substitution occurs here. *)
-ClearAll[reduceTadpoleFORM];
-reduceTadpoleFORM[n_Integer,mass_,config_]:=Module[{header,rules,back,source,job,expr,symbols,nmax},
+ClearAll[prepareTadpoleReduction];
+prepareTadpoleReduction[n_Integer,mass_,config_]:=Module[{header,rules,back,source,symbols,nmax},
  If[n<=0||TrueQ[PossibleZeroQ[mass]],Return[<|"Expression"->0,"Stage"->"scaleless_vacuum"|>]];
  If[n===1,Return[<|"Expression"->VacuumIntegral[1,mass],"Stage"->"tadpole_master"|>]];
  header=Lookup[DefaultToolchain[config],"SunsetHeader",Missing[]];
@@ -11,18 +11,39 @@ reduceTadpoleFORM[n_Integer,mass_,config_]:=Module[{header,rules,back,source,job
  nmax=Max[2,n];
  source="#include sunset-proc.h\n#define N \""<>ToString[nmax]<>"\"\nCF F;\nSymbols a1,a2,a3,m1,m2,m3,D"<>
    If[symbols=!={},","<>StringRiffle[formText/@(symbols/.rules),","],""]<>";\nOff Statistics;\nL Result=F("<>ToString[n]<>","<>formText[mass/.rules]<> ");\n#call OneLoopRecursion\nid F(0,m1?)=0;\n.sort\nFormat Mathematica;\n#write <result.out> \"%E\",Result\n.end\n";
- job=RunFORMTask[source,Join[config,<|"Assets"-><|"sunset-proc.h"->header|>|>]];
+ <|"Source"->source,"Config"->Join[config,<|"Assets"-><|"sunset-proc.h"->header|>|>],"BackRules"->back|>
+];
+
+finishVacuumReduction[prepared_,job_]:=Module[{expr},
  If[FailureQ[job],Return[job]];
  expr=readExpression[FileNameJoin[{job["directory"],"result.out"}]];
  If[FailureQ[expr],Return[expr]];
- <|"Expression"->(expr/.back),"Stage"->"exact_D_tadpole_reduced","Job"->job|>
+ expr=expr/.prepared["BackRules"];
+ If[!KeyExistsQ[prepared,"Recurrence"],Return[<|"Expression"->expr,"Stage"->"exact_D_tadpole_reduced","Job"->job|>]];
+ If[!FreeQ[expr,VacuumIntegral[x_Integer,y_Integer,z_Integer,___]/;{x,y,z}!={1,1,1}],
+  Return[fail["UnreducedIntegral","A non-master sunset remained after reduction."]]];
+ <|"Expression"->expr,"Stage"->"exact_D_vacuum_reduced","Recurrence"->prepared["Recurrence"],
+   "Job"->job,"PhysicalCoefficients"->Null|>
+];
+
+runVacuumReduction[prepared_]:=If[AssociationQ[prepared]&&KeyExistsQ[prepared,"Source"],
+ finishVacuumReduction[prepared,RunFORMTask[prepared["Source"],prepared["Config"]]],prepared];
+reduceTadpoleFORM[n_Integer,mass_,config_]:=runVacuumReduction[prepareTadpoleReduction[n,mass,config]];
+
+prepareIndependentReduction[vi_VacuumIntegral,config_]:=Module[{args=List@@vi,idx},
+ Which[
+  Length[args]===2&&IntegerQ[args[[1]]],prepareTadpoleReduction[args[[1]],args[[2]],config],
+  Length[args]===6,idx=Take[args,3];If[AllTrue[idx,IntegerQ]&&Min[idx]>=0&&Count[idx,0]<2,
+    prepareSunsetReduction[idx,Drop[args,3],config],None],
+  True,None]
 ];
 
 ReduceVacuumIntegrals[expression_,config_Association]:=Module[
- {reduce,cache=<||>,jobs={},key,ints,replacements,result},
- reduce[vi_VacuumIntegral]:=Module[{args=List@@vi,idx,masses,j,other,polynomial,tensor,family,r,q=Unique["boundaryQ"],s=Unique["boundaryR"]},
+ {reduce,reduceAll,cache=<||>,preparedResults=<||>,jobs={},ints,replacements,result,workers=Lookup[config,"FORMWorkers",1]},
+ reduce[vi_VacuumIntegral]:=Module[{args=List@@vi,idx,masses,j,other,polynomial,tensor,family,r,key,q=Unique["boundaryQ"],s=Unique["boundaryR"]},
   key=ToString[vi,InputForm];If[KeyExistsQ[cache,key],Return[cache[key]]];
-  If[Length[args]===2,
+  If[KeyExistsQ[preparedResults,key],r=preparedResults[key],
+   If[Length[args]===2,
    If[!IntegerQ[args[[1]]],Return[fail["IntegralIndex","Integer integral index required."]]];
    r=reduceTadpoleFORM[args[[1]],args[[2]],config],
    If[Length[args]=!=6,Return[fail["IntegralArity","Expected two or six integral arguments."]]];
@@ -39,17 +60,30 @@ ReduceVacuumIntegrals[expression_,config_Association]:=Module[
      If[FailureQ[tensor],Return[tensor]];AppendTo[jobs,tensor["Job"]];
      family=NormalizeVacuumFamilies[tensor["Expression"],{q,s},{},config];
      If[FailureQ[family],Return[family]];AppendTo[jobs,family["Job"]];
-     ints=DeleteDuplicates[Cases[family["Expression"],_VacuumIntegral,{0,Infinity}]];
-     replacements=Table[vi2->reduce[vi2],{vi2,ints}];
+     replacements=reduceAll[DeleteDuplicates[Cases[family["Expression"],_VacuumIntegral,{0,Infinity}]]];
+     If[FailureQ[replacements],Return[replacements]];
      If[AnyTrue[Last/@replacements,FailureQ],Return[SelectFirst[Last/@replacements,FailureQ]]];
      r=<|"Expression"->(family["Expression"]/.replacements)|>,
-     r=ReduceSunset[idx,masses,config]]]];
+     r=ReduceSunset[idx,masses,config]]]]];
   If[FailureQ[r],Return[r]];
   If[KeyExistsQ[r,"Job"],AppendTo[jobs,r["Job"]]];
   AssociateTo[cache,ToString[vi,InputForm]->r["Expression"]];r["Expression"]
  ];
+ reduceAll[list_List]:=Module[{new,prepared,ready,responses,id},
+  If[workers>1,
+   new=Select[list,Function[item,id=ToString[item,InputForm];!KeyExistsQ[cache,id]&&!KeyExistsQ[preparedResults,id]]];
+   prepared=Map[prepareIndependentReduction[#,config]&,new];
+   If[AnyTrue[prepared,FailureQ],Return[SelectFirst[prepared,FailureQ]]];
+   ready=Flatten@Position[Map[AssociationQ[#]&&KeyExistsQ[#,"Source"]&,prepared],True,{1}];
+   responses=runFORMBatch[({#["Source"],#["Config"]}& /@ prepared[[ready]]),workers];
+   If[FailureQ[responses],Return[responses]];
+   Do[AssociateTo[preparedResults,ToString[new[[j]],InputForm]->If[MemberQ[ready,j],
+      finishVacuumReduction[prepared[[j]],responses[[First[FirstPosition[ready,j]]]]],prepared[[j]]]],
+    {j,Flatten@Position[AssociationQ /@ prepared,True,{1}]}]];
+  (#->reduce[#]& /@ list)
+ ];
  ints=DeleteDuplicates[Cases[expression,_VacuumIntegral,{0,Infinity}]];
- replacements=Table[vi->reduce[vi],{vi,ints}];
+ replacements=reduceAll[ints];If[FailureQ[replacements],Return[replacements]];
  If[AnyTrue[Last/@replacements,FailureQ],Return[SelectFirst[Last/@replacements,FailureQ]]];
  result=(expression/.replacements)/.VacuumIntegral[1,1,1,x_,y_,z_]:>Apply[VacuumIntegral,Join[{1,1,1},Sort[{x,y,z}]]];
  <|"Expression"->result,"Stage"->"exact_D_vacuum_reduced","Jobs"->jobs,"PhysicalCoefficients"->Null|>

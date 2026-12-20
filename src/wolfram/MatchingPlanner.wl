@@ -54,7 +54,7 @@ planTheoryMatching[task_]:=Catch[Module[{uv=task["UV"],eft=task["EFT"],request=t
 ],"FM2TheoryStage"];
 PlanMatching[task_Association/;Lookup[task,"Schema",""]==="feammatch2.matching-task.v2"]:=planTheoryMatching[task];
 
-GenerateTheoryTask[theory_Association,export_Association,task_Association,vertexOrder_Integer,output_String,configuration_Association]:=Catch[Module[
+prepareTheoryGenerationTask[theory_Association,export_Association,task_Association,vertexOrder_Integer,output_String,configuration_Association]:=Catch[Module[
  {config=configuration,external,light,card,modelRoot,interaction,zeroEligible,zeroExternal,compress},
  external=task["TheoryFields"]/.export["Aliases"]["Fields"];
  light=Lookup[Select[theory["Fields"],#["Role"]==="light"&],"Symbol"]/.export["Aliases"]["Fields"];
@@ -79,7 +79,12 @@ GenerateTheoryTask[theory_Association,export_Association,task_Association,vertex
  (* The common generator searches output/models; export is required there. *)
  modelRoot=ExpandFileName[FileNameJoin[{output,"models"}]];
  If[ExpandFileName[export["Directory"]]=!=modelRoot,Throw[fail["TheoryModelDirectory","Export the UFO into this theory output's models directory before generation."],"FM2TheoryStage"]];
- generateOffshellTask[theory,card,output,task,vertexOrder,config]
+ prepareOffshellTask[theory,card,output,task,vertexOrder,config]
 ],"FM2TheoryStage"];
+
+GenerateTheoryTask[theory_Association,export_Association,task_Association,vertexOrder_Integer,output_String,configuration_Association]:=Module[{results},
+ results=generateTheoryBatch[theory,export,{{task,vertexOrder}},output,configuration,"GenerateTask"];
+ If[FailureQ[results],results,First[results]]
+];
 
 PlanMatching[___]:=fail["MatchingTask","Create a matching task with CreateMatchingTask before planning."];

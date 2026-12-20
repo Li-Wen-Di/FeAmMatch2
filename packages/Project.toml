@@ -2,3 +2,9 @@
 FeAmGen = "09acbd30-6a93-4470-b10f-afabe20e3192"
 JLD2 = "033835bb-8acc-5ee8-8aae-3f567f8a3819"
 YAML = "ddb6d928-2868-570f-bddf-ab3f9cf99eb6"
+
+[compat]
+FeAmGen = "=1.1.5"
+JLD2 = "=0.6.6"
+YAML = "=0.4.16"
+julia = "1.10"

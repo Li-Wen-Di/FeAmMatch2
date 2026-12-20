@@ -17,7 +17,7 @@ canon[x_]:=FeAmMatch2`Private`scalarActionTheory[<|"FieldSymbols"->fields|>,x]["
 check["bounded_substitution_all_dimensions",And@@Table[Expand[canon[SubstituteScalarFields[action,rules,fields,n]]-canon[FeAmMatch2`Private`scalarJetDimensionTruncate[full,fields,n]]]===0,{n,0,10}]];
 check["three_argument_substitution_untruncated",!FreeQ[full,lightA^8]];
 check["derivative_cannot_restore_discarded_dimension",SubstituteScalarFields[ScalarJet[bigH,{mu,mu}],{bigH->lightA^5},fields,6]===0];
-cfg=FeAmMatch2`Private`resolveToolchain[Import[Environment["FM2_TOOLCHAIN"],"RawJSON"]];cfg=Join[cfg,<|"WorkingDirectory"->out<>"/form","RetainAssetCopies"->False|>];
+cfg=FeAmMatch2`Private`resolveToolchain[Import[Environment["FM2_CHECK_TOOLCHAIN"],"RawJSON"]];cfg=Join[cfg,<|"WorkingDirectory"->out<>"/form","RetainAssetCopies"->False|>];
 Block[{FeAmMatch2`Private`$formTaskCache=<||>,FeAmMatch2`Private`$formExecutionStats=<|"Executed"->0,"Hits"->0,"ExecutionSeconds"->0.|>},
  a=FeAmMatch2`Private`reduceTadpoleFORM[5,MM,cfg];b=FeAmMatch2`Private`reduceTadpoleFORM[5,NN,cfg];
  If[FailureQ[a]||FailureQ[b],Print[{a,b}//FullForm];Exit[1]];
@@ -37,5 +37,17 @@ Block[{FeAmMatch2`Private`$formTaskCache=<||>,FeAmMatch2`Private`$formExecutionS
  check["cache_records_only_current_execution",FeAmMatch2`Private`$formExecutionStats["Hits"]===1&&FeAmMatch2`Private`$formExecutionStats["Executed"]===5];
 ];
 check["cache_scope_exits_with_run",!AssociationQ[FeAmMatch2`Private`$formTaskCache]];
+integrals=VacuumIntegral[4,MM]+VacuumIntegral[5,NN]+VacuumIntegral[5,MM]+VacuumIntegral[2,2,2,MM,MM,MM];
+serial=ReduceVacuumIntegrals[integrals,Join[cfg,<|"FORMWorkers"->1|>]];
+Block[{FeAmMatch2`Private`$formTaskCache=<||>,FeAmMatch2`Private`$formExecutionStats=<||>},
+ parallel=ReduceVacuumIntegrals[integrals,Join[cfg,<|"FORMWorkers"->2|>]];
+ check["parallel_form_exact",AssociationQ[serial]&&AssociationQ[parallel]&&
+  Together[serial["Expression"]-parallel["Expression"]]===0];
+ check["parallel_form_coalesces_identical_requests",
+  Lookup[FeAmMatch2`Private`$formExecutionStats,"ParallelGroups",0]===1&&
+  Lookup[FeAmMatch2`Private`$formExecutionStats,"Executed",0]===3&&
+  Lookup[FeAmMatch2`Private`$formExecutionStats,"Hits",0]===1];
+];
+
 Export[out<>"/report.json",<|"passed"->And@@Values[checks],"checks"->checks,"scope"->"Exact polynomial/series projection, bounded differentiated multi-field substitution, exact-D FORM recurrence and same-run cache integrity/invalidation; full two-loop coefficients checked separately."|>,"RawJSON"];
 Exit[If[And@@Values[checks],0,1]];

@@ -1,5 +1,5 @@
 $HistoryLength=0;root=Environment["FM2_ROOT"];out=Environment["FM2_OUTPUT"];
-Get[root<>"/src/wolfram/FeAmMatch2.wl"];cfg=FeAmMatch2`CheckToolchain[Import[Environment["FM2_TOOLCHAIN"],"RawJSON"],"Probe"->False]["config"];
+Get[root<>"/src/wolfram/FeAmMatch2.wl"];cfg=FeAmMatch2`CheckToolchain[Import[Environment["FM2_CHECK_TOOLCHAIN"],"RawJSON"],"Probe"->False]["config"];
 If[!DirectoryQ[out],CreateDirectory[out,CreateIntermediateDirectories->True]];
 checks=<||>;record[n_,c_]:=(AssociateTo[checks,n->TrueQ[c]];Print[n," : ",TrueQ[c]]);
 task=CreateMatchingTask[root<>"/example/example1/input/UV.fr",root<>"/example/example1/input/EFTGreen.fr",<|"Loops"->1|>];
@@ -21,5 +21,11 @@ res=Factor/@Table[r["Channels"][k]["Expression"]-expected[k]["Expression"],{k,Ke
 record["odd_background_explicit_diagram_poles",AllTrue[res,#===0&]];
 badRules=rules/.Rule[c_,1]/;SymbolName[c]==="z":>Rule[c,2];
 bad=FeAmMatch2`Private`diagramEFTCounterterms[odd,eft,badRules,procs,out<>"/bad-kernel",cfg];record["noncanonical_reference_kernel_rejected",FailureQ[bad]&&First[bad]==="LocalPoleFreeKernel"];
-Export[out<>"/report.json",<|"passed"->And@@Values[checks],"checks"->checks,"scope"->"Single public workflow, removed interfaces/selector, and independent odd local poles; no complete odd two-loop claim."|>,"RawJSON"];
+cleanTask=CreateMatchingTask[root<>"/example/example1/input/UV.fr",root<>"/example/example1/input/EFTGreen.fr",<|"Loops"->0|>];
+cleanRun=RunMatching[cleanTask,out<>"/clean-export",Join[cfg,<|"ProbeTools"->False|>]];
+cleanTxt=If[AssociationQ[cleanRun],StringJoin[Import[out<>"/clean-export/"<>#,"Text"]&/@{"green/coefficients.wl","physical/basis.wl","physical/coefficients.wl","physical/coefficient-map.wl"}],""];
+record["clean_export_strips_internal_contexts",AssociationQ[cleanRun]&&!StringContainsQ[cleanTxt,{"FeAmMatch2`Input","FeAmMatch2`Physical","FeAmMatch2`Model","FeAmMatch2`Conversion","FeAmMatch2`Higher","Global`"}]];
+cleanRT=If[AssociationQ[cleanRun],ReconstructPhysicalCoefficients[Get[out<>"/clean-export/physical/coefficient-map.wl"],Get[out<>"/clean-export/green/coefficients.wl"]],$Failed];
+record["clean_export_disk_roundtrip",AssociationQ[cleanRun]&&ListQ[cleanRT]&&AllTrue[MapThread[Simplify[Last[#1]-Last[#2]]&,{Get[out<>"/clean-export/physical/coefficients.wl"],cleanRT}],#===0&]];
+Export[out<>"/report.json",<|"passed"->And@@Values[checks],"checks"->checks,"scope"->"Single public workflow, removed interfaces/selector, clean symbol export, and independent odd local poles; no complete odd two-loop claim."|>,"RawJSON"];
 Exit[If[And@@Values[checks],0,1]];

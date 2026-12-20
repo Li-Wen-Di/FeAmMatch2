@@ -102,7 +102,7 @@ exportTheoryUFONew[theory_Association,directory_String,configuration_Association
  source=StringReplace[source,"FeAmMatch2`Model`"->""];
  Export[FileNameJoin[{out,"Theory.fr"}],source,"Text"];
  (* Wolfram source literals must use InputForm, not UTF-8 JSON byte strings. *)
- script="FR$Parallel=False;\nSymbol[\"FeynRules`Commutator\"];Symbol[\"FeynRules`MatrixSymbol\"];\n$FeynRulesPath="<>ToString[config["FeynRulesDirectory"],InputForm,CharacterEncoding->"ASCII"]<>";\nSetDirectory[$FeynRulesPath];Get[\"FeynRules.m\"];\nLoadModel["<>ToString[FileNameJoin[{out,"Theory.fr"}],InputForm,CharacterEncoding->"ASCII"]<>"];\nWriteUFO[Ltot,Output->"<>ToString[ufo,InputForm,CharacterEncoding->"ASCII"]<>"];\nIf[FileExistsQ["<>ToString[FileNameJoin[{ufo,"vertices.py"}],InputForm,CharacterEncoding->"ASCII"]<>"],Print[\"FM2_ACTION_UFO_SUCCESS\"],Exit[2]];Exit[];\n";
+ script="FR$Parallel=False;\nSymbol[\"FeynRules`Commutator\"];Symbol[\"FeynRules`MatrixSymbol\"];\n$FeynRulesPath="<>ToString[config["FeynRulesDirectory"],InputForm,CharacterEncoding->"ASCII"]<>";\nSetDirectory[$FeynRulesPath];Get[\"FeynRules.m\"];\nLoadModel["<>ToString[FileNameJoin[{out,"Theory.fr"}],InputForm,CharacterEncoding->"ASCII"]<>"];\nWriteUFO[Ltot,Output->"<>ToString[ufo,InputForm,CharacterEncoding->"ASCII"]<>"];\nIf[FileExistsQ["<>ToString[FileNameJoin[{ufo,"vertices.py"}],InputForm,CharacterEncoding->"ASCII"]<>"],Print[\"FM2_ACTION_UFO_SUCCESS\"];Exit[0],Exit[2]];\n";
  Export[FileNameJoin[{out,"export-ufo.wls"}],StringReplace[script,"\\/"->"/"],"Text"];
  job=runExternal[{config["WolframExecutable"],"-script",FileNameJoin[{out,"export-ufo.wls"}]},out,"feynrules"];If[FailureQ[job],Throw[job,"FM2TheoryStage"]];
  If[!StringContainsQ[job["StandardOutput"],"FM2_ACTION_UFO_SUCCESS"],Throw[fail["TheoryUFO","FeynRules did not confirm action UFO output."],"FM2TheoryStage"]];
@@ -117,8 +117,20 @@ exportTheoryUFONew[theory_Association,directory_String,configuration_Association
 
 (* A cache entry is accepted only if its action, tools, implementation and every
    consumed UFO/metadata artifact still have the recorded content identities. *)
+$sessionUFOCache=None;
 ExportTheoryUFO[theory_Association,directory_String,configuration_Association]:=Module[
- {out=ExpandFileName[directory],config=resolveToolchain[configuration],key,manifestPath,payloadPath,manifest,files,result,frFiles,toolFiles},
+ {out=ExpandFileName[directory],config=resolveToolchain[configuration],key,manifestPath,payloadPath,manifest,files,result,frFiles,toolFiles,cached,srcDir,dstUfo},
+ If[AssociationQ[$sessionUFOCache]&&KeyExistsQ[$sessionUFOCache,theory["Identity"]],
+  cached=$sessionUFOCache[theory["Identity"]];srcDir=cached["Directory"];
+  If[DirectoryQ[cached["UFO"]]&&FileExistsQ[FileNameJoin[{cached["UFO"],"vertices.py"}]],
+   If[out===srcDir,Return[Join[cached,<|"Cache"->"session_ufo_hit"|>]]];
+   If[!DirectoryQ[out],CreateDirectory[out,CreateIntermediateDirectories->True]];
+   dstUfo=FileNameJoin[{out,"TheoryUFO"}];
+   If[DirectoryQ[dstUfo],DeleteDirectory[dstUfo,DeleteContents->True]];
+   CopyDirectory[cached["UFO"],dstUfo];
+   Do[If[FileExistsQ[FileNameJoin[{srcDir,f}]],CopyFile[FileNameJoin[{srcDir,f}],FileNameJoin[{out,f}],OverwriteTarget->True]],
+    {f,{"aliases.wl","ufo-metadata.json","vertex-validation.wl","local-contact-completion.wl","Theory.fr"}}];
+   Return[Join[cached,<|"Directory"->out,"UFO"->dstUfo,"Cache"->"session_ufo_hit"|>]]]];
  manifestPath=FileNameJoin[{out,"action-export-cache.json"}];payloadPath=FileNameJoin[{out,"action-export-cache.wl"}];
  frFiles=Sort[FileNames["*.m",Lookup[config,"FeynRulesDirectory",out<>"/absent"],Infinity]];
  toolFiles=Select[Lookup[config,{"WolframExecutable","PythonExecutable"},{}],StringQ[#]&&FileExistsQ[#]&];
@@ -129,10 +141,13 @@ ExportTheoryUFO[theory_Association,directory_String,configuration_Association]:=
    Length[manifest["files"]]>0&&FileExistsQ[payloadPath]&&Lookup[manifest,"payload_sha256",None]===toolHash[payloadPath]&&
    And@@KeyValueMap[FileExistsQ[#1]&&toolHash[#1]===#2&,manifest["files"]],
   result=Quiet[Check[Get[payloadPath],$Failed]];
-  If[AssociationQ[result]&&Lookup[result,"TheoryIdentity",None]===theory["Identity"],Return[Join[result,<|"Cache"->"content_verified_hit"|>]]]];
+  If[AssociationQ[result]&&Lookup[result,"TheoryIdentity",None]===theory["Identity"],
+   If[AssociationQ[$sessionUFOCache],AssociateTo[$sessionUFOCache,theory["Identity"]->result]];
+   Return[Join[result,<|"Cache"->"content_verified_hit"|>]]]];
  result=exportTheoryUFONew[theory,out,config];If[FailureQ[result],Return[result]];
  files=Join[Sort[FileNames["*.py",result["UFO"]]],FileNameJoin[{out,#}]&/@{"aliases.wl","ufo-metadata.json","vertex-validation.wl","local-contact-completion.wl","Theory.fr"}];
  Put[result,payloadPath];
  Export[manifestPath,<|"key"->key,"payload_sha256"->toolHash[payloadPath],"files"->Association[Table[f->toolHash[f],{f,files}]]|>,"RawJSON"];
+ If[AssociationQ[$sessionUFOCache],AssociateTo[$sessionUFOCache,theory["Identity"]->result]];
  Join[result,<|"Cache"->"recomputed"|>]
 ];

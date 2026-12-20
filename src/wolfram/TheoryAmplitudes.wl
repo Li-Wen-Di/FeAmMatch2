@@ -49,7 +49,7 @@ ClearAll[theoryChannelKey];
 theoryChannelKey[channel_List]:=theoryIdentity[Sort[channel]];
 
 ComputeTheoryAmplitudes[task_Association,loop_Integer,directory_String,configuration_Association]:=Catch[Module[
- {theory,plan,processes,out=ExpandFileName[directory],config=configuration,export,actual,orders,results=<||>,records={},p,generated,r,total,key,sourceConfig,
+ {theory,plan,processes,out=ExpandFileName[directory],config=configuration,export,actual,orders,results=<||>,records={},p,generated,r,total,key,sourceConfig,channelPlans,batches,batchIndex=0,
   poleMode=TrueQ[Lookup[configuration,"ExtractUVPoles",False]],record},
  If[!MemberQ[{0,1,2},loop],Throw[fail["AmplitudeLoopOrder","Diagram amplitudes support zero to two loops."],"FM2TheoryStage"]];
  theory=Lookup[config,"GenerationTheory",task["UV"]];
@@ -60,14 +60,21 @@ ComputeTheoryAmplitudes[task_Association,loop_Integer,directory_String,configura
  export=Lookup[config,"TheoryExport",Automatic];If[export===Automatic,export=ExportTheoryUFO[theory,FileNameJoin[{out,"models"}],config]];If[FailureQ[export],Throw[export,"FM2TheoryStage"]];
  config=Join[config,<|"WorkingDirectory"->FileNameJoin[{out,"form-jobs"}],"RetainAssetCopies"->False|>];
  actual=scalarActionTheory[theory,Expand[(theory["Lagrangian"]-freeScalarAction[theory])/.Lookup[config,"CoefficientRules",{}]]];If[FailureQ[actual],Throw[actual,"FM2TheoryStage"]];
- Do[
+ channelPlans=Table[
   p=Join[process,<|"TheoryFields"->Lookup[process,"TheoryFields",process["UVFields"]]|>];
-  If[Lookup[config,"InsertionSymbol",None]=!=None,
-   orders=insertionVertexOrders[actual,theory["FieldSymbols"],p["TheoryFields"],loop,config["InsertionSymbol"]],
-   orders=p["generator_vertex_orders"]];
-  If[loop===0&&p["legs"]<3,orders={}];
-  total=0;
-  Do[generated=timedStage["GenerateUVTask",GenerateTheoryTask[theory,export,p,order,out,config]];If[FailureQ[generated],Throw[generated,"FM2TheoryStage"]];
+  orders=Which[
+   loop===0&&p["legs"]<3,{},
+   Lookup[config,"InsertionSymbol",None]=!=None,
+    insertionVertexOrders[actual,theory["FieldSymbols"],p["TheoryFields"],loop,config["InsertionSymbol"]],
+   True,p["generator_vertex_orders"]];
+  If[FailureQ[orders],Throw[orders,"FM2TheoryStage"]];
+  {p,orders},{process,processes}];
+ batches=generateTheoryBatch[theory,export,Flatten[Table[
+   ({plan[[1]],#}& /@ plan[[2]]),{plan,channelPlans}],1],out,config,"GenerateUVTask"];
+ If[FailureQ[batches],Throw[batches,"FM2TheoryStage"]];
+ Do[
+  {p,orders}=channelPlan;total=0;
+  Do[generated=batches[[++batchIndex]];
    Print["Off-shell FORM integration ",p["id"]," V",order," (",generated["Graphs"]," graphs)"];
    r=timedStage["IntegrateUVTask",IntegrateTheoryTask[theory,export,generated,p,config]];If[FailureQ[r],Throw[r,"FM2TheoryStage"]];
    writeResultArtifact[generated["Directory"],"independent-hard",r];total+=r["LaurentExpression"];
@@ -82,7 +89,7 @@ ComputeTheoryAmplitudes[task_Association,loop_Integer,directory_String,configura
   If[Lookup[config,"InsertionSymbol",None]=!=None,
    r=integrateQuadraticInsertions[theory,export,actual,p,out,config];If[FailureQ[r],Throw[r,"FM2TheoryStage"]];
    total+=r["Expression"];records=Join[records,r["Records"]]];
-  key=theoryChannelKey[p["EFTFields"]];AssociateTo[results,key-><|"ExternalFields"->p["EFTFields"],"Expression"->Expand[total],"Momenta"->independentExternalMomenta[p["legs"]],"Process"->p|>],{process,processes}];
+  key=theoryChannelKey[p["EFTFields"]];AssociateTo[results,key-><|"ExternalFields"->p["EFTFields"],"Expression"->Expand[total],"Momenta"->independentExternalMomenta[p["legs"]],"Process"->p|>],{channelPlan,channelPlans}];
  <|"Stage"->"bare_amplitudes_complete","Channels"->results,"Records"->records,"Export"->export,
   "Region"->If[poleMode,"MassiveTaylorUVPole","AllHard"]|>
 ],"FM2TheoryStage"];

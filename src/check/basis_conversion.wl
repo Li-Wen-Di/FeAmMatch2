@@ -39,4 +39,28 @@ bad=LoadEFTModel[Join[eft,<|"Lagrangian"->(eft["Lagrangian"]+f ScalarJet[f,{mu}]
 check["invalid_jet_contraction_propagates",FailureQ[bad]];
 badConversion=ApplyBasisConversion[conversion,Thread[eft["WilsonCoefficients"]->{u0,0,0,l0,0,v0}]];
 check["zero_kinetic_fails_closed",FailureQ[badConversion]];
+
+(* Higher-dimensional arbitrary-order scalar operator generation and conversion. *)
+ranks=Table[Length[FeAmMatch2`Private`independentChannelOperators[eft,ConstantArray[f,spec[[1]]],spec[[2]]]["Operators"]],{spec,{{2,6},{4,4},{6,2},{4,6},{6,4}}}];
+check["higher_dim_channel_operator_ranks",ranks==={1,3,1,6,3}];
+boxOp[expr_,muSym_]:=TotalScalarDerivative[TotalScalarDerivative[expr,muSym,{f}],muSym,{f}];
+oBox2=boxOp[f^2,mu1];oBox2Sq=boxOp[f^2,mu1]*boxOp[f^2,mu2];
+oBoxPhi=ScalarJet[f,{mu1,mu1}];oBox2Phi=ScalarJet[f,{mu1,mu1,mu2,mu2}];oBox3Phi=ScalarJet[f,{mu1,mu1,mu2,mu2,mu3,mu3}];
+extGreen8=LoadEFTModel[Join[eft,<|"Parameters"->Join[eft["Parameters"],<|g6d2-><|"Dimension"->-4|>,g4d4-><|"Dimension"->-4|>,gb3-><|"Dimension"->-4|>|>],
+ "WilsonCoefficients"->Join[eft["WilsonCoefficients"],{g6d2,g4d4,gb3}],
+ "Lagrangian"->(eft["Lagrangian"]-g6d2 f^4 oBox2/720-g4d4 oBox2Sq/24-gb3 f oBox3Phi/2)|>]];
+extPhys8=LoadEFTModel[Join[physical,<|"Parameters"->Join[physical["Parameters"],<|p4d4-><|"Dimension"->-4|>|>],
+ "WilsonCoefficients"->Join[physical["WilsonCoefficients"],{p4d4}],
+ "Lagrangian"->(physical["Lagrangian"]-p4d4 (oBox2Sq-4/9 f^3 oBox2Phi-4/3 f^2 oBoxPhi ScalarJet[f,{mu2,mu2}]))|>]];
+conv8=DeriveBasisConversion[extGreen8,extPhys8,<|"Loops"->2,"LoopSymbol"->h,"MaxDimension"->6,"ConversionMaxDimension"->8,"MaxFieldDegree"->6|>];
+r8=ApplyBasisConversion[conv8,Join[Thread[eft["WilsonCoefficients"]->{m0+h m1,1,0,l0,0,0}],{g6d2->d60,g4d4->d40,gb3->h b31}]];
+mSum=m0+h m1;
+exp8=Normal[Series[{mSum-mSum^3 (h b31),l0+mSum^2 (16/9 d40-6 (h b31) l0),mSum (-8/5 d60+176/9 l0 d40-38 (h b31) l0^2)},{h,0,2}]];
+check["higher_dim_dim8_two_loop_promotion",AssociationQ[r8]&&r8["Residuals"]==={}&&And@@Thread[Factor/@(({pm,pl,pc}/.r8["Rules"])-exp8)==0]];
+tadGreen=LoadEFTModel[<|"Schema"->"feammatch2.theory.v2","Name"->"TadpoleGreen","Fields"->eft["Fields"],
+ "Parameters"-><|eft["Fields"][[1]]["Mass"]-><|"Dimension"->1|>,t1-><|"Dimension"->3|>,m2-><|"Dimension"->2|>|>,
+ "WilsonCoefficients"->{t1,m2},"Lagrangian"->ScalarJet[f,{mu}]^2/2-t1 f-m2 f^2/2|>];
+tadConv=DeriveBasisConversion[tadGreen,tadGreen,<|"Loops"->0,"MaxDimension"->6,"ConversionMaxDimension"->8,"MaxFieldDegree"->6|>];
+check["light_tadpole_pruning_fails_closed",FailureQ[ApplyBasisConversion[tadConv,{t1->tau0,m2->m0}]]];
+
 Export[out<>"/report.json",<|"passed"->And@@Values[checks],"checks"->checks|>,"RawJSON"];Exit[If[And@@Values[checks],0,1]];

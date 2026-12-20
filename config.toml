@@ -1,0 +1,18 @@
+[tools]
+# Example: "/Applications/Wolfram.app/Contents/MacOS/WolframKernel"
+WolframExecutable = ""
+# Example: "/Users/you/opt/julia-1.10.12/bin/julia"
+JuliaExecutable = ""
+# Example: "/opt/homebrew/bin/python3"
+PythonExecutable = ""
+# Example: "/Users/you/opt/form/bin/form"
+FORMExecutable = ""
+# Optional. A blank value uses serial FORM unless FEAMMATCH2_TFORM is set.
+# Example: "/Users/you/opt/form/bin/tform"
+TFORMExecutable = ""
+# Example: "/Users/you/opt/qgraf/bin/qgraf"
+QGRAFExecutable = ""
+# Example: "/Users/you/Mathematica/FeynRules" (contains FeynRules.m)
+FeynRulesDirectory = ""
+# Example: "/Users/you/Mathematica/ABC4EFT" (contains Kernel/init.m)
+ABC4EFTDirectory = ""

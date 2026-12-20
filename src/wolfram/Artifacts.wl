@@ -9,6 +9,11 @@ writeResultArtifact[directory_,name_,value_]:=Module[{path=FileNameJoin[{directo
 SetAttributes[timedStage,HoldRest];
 timedStage[name_String,expression_]:=Module[{started=AbsoluteTime[],value},
  value=expression;
- If[ListQ[$performanceEvents],AppendTo[$performanceEvents,<|"Name"->name,"StartedSeconds"->N[started-$performanceStarted],"ElapsedSeconds"->N[AbsoluteTime[]-started]|>]];
+ If[FailureQ[value]&&$failedStage===None,$failedStage=name];
+ recordStageTiming[name,started];
  value
 ];
+
+recordStageTiming[name_,started_]:=
+ If[ListQ[$performanceEvents],AppendTo[$performanceEvents,<|"Name"->name,
+   "StartedSeconds"->N[started-$performanceStarted],"ElapsedSeconds"->N[AbsoluteTime[]-started]|>]];

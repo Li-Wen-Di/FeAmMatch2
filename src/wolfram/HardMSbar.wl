@@ -3,7 +3,7 @@
    advertised as a universal two-loop EFT renormalization function. *)
 MatchTheoryOneLoop[task_Association,directory_String,configuration_Association]:=Catch[Module[
  {eft=task["EFT"],uv=task["UV"],out=ExpandFileName[directory],cfg=configuration,extra,tree,aux,ctask,ceft,ctree,
-  processes,uvRaw,poleData,uvRenormalization,uvCounter,treeCounter,total=<||>,hard=<||>,cap,momenta,channel,key,raw,ct,lp,project,poles,eps=modelSymbol["eps"]},
+  processes,uvRaw,poleData,uvRenormalization,uvCounter,treeCounter,total=<||>,hard=<||>,cap,momenta,channel,key,raw,ct,lp,project,poles,eps=modelSymbol["eps"],finiteDimLessEq,higherResiduals},
  cfg=Join[cfg,<|"TadpoleFree"->(Lookup[task["Request"],"Tadpole","MSbar"]==="heavy_tadpole_free")|>];
  If[!DirectoryQ[out],CreateDirectory[out,CreateIntermediateDirectories->True]];
  tree=Lookup[cfg,"DiagramTree",Automatic];
@@ -30,10 +30,13 @@ MatchTheoryOneLoop[task_Association,directory_String,configuration_Association]:
   AssociateTo[total,key->Join[channel,<|"Expression"->Expand[raw+ct+lp]|>]],{key,Keys[uvRaw["Channels"]]}];
  project=timedStage["OneLoopProjection",ProjectTheoryAmplitudes[eft,total]];If[FailureQ[project],Throw[project,"FM2TheoryStage"]];poles=Factor[theoryPolePart[#,eps]]&/@project["Values"];
  If[AnyTrue[poles,#=!=0&],Throw[Failure["OneLoopHardPoleResidual",<|"MessageTemplate"->"UV hard poles do not agree with the explicit UV and EFT one-loop counterterms.","Residuals"->poles|>],"FM2TheoryStage"]];
+ finiteDimLessEq=Thread[eft["WilsonCoefficients"]->(Coefficient[#,eps,0]&/@(Last/@project["Rules"]))];
+ higherResiduals=If[extra>0,timedStage["OneLoopHigherDimExtraction",extractHigherDimOneLoopResiduals[task,eft,uvRaw,finiteDimLessEq,extra]],<||>];
+ If[FailureQ[higherResiduals],Throw[higherResiduals,"FM2TheoryStage"]];
  writeResultArtifact[out,"uv-bare",uvRaw];writeResultArtifact[out,"uv-hard-action",hard];writeResultArtifact[out,"assembled-channels",total];
  <|"Stage"->"one_loop_green_complete","Method"->"UVHardMSbar","Tree"->tree,"OneLoopLaurentRules"->project["Rules"],"OneLoopLagrangian"->project["Lagrangian"],"Projection"->project,
   "UVAmplitudes"->uvRaw,"UVHardChannels"->hard,"LocalPoleData"->poleData,"UVActionCounterterm"->uvCounter,
-  "UVRenormalization"->uvRenormalization,"PoleResiduals"->poles,
+  "UVRenormalization"->uvRenormalization,"PoleResiduals"->poles,"HigherDimOneLoopResiduals"->higherResiduals,
   "UVTreeOneLoopCounterterm"->treeCounter,"AuxiliaryLightWeight"->extra,"AuxiliaryBasis"->aux,"ExternalEFTGraphGeneration"->True|>
 ],"FM2TheoryStage"];
 

@@ -8,3 +8,7 @@ __pycache__/
 /packages/opiter/opiter/projectors/
 /packages/opiter/opiter/grammatrix/
 /example/*/output/run-*/
+/example/*/output/run-report.json
+/packages/Manifest.toml
+/.toolchain-check.local.json
+/example/*/.fm2-work-*/

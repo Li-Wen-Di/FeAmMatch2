@@ -1,6 +1,6 @@
 (* Analytic master coefficient tables. FORM performs rational epsilon expansion
    and products, after factor-wise precision checks. No finite matching oracle. *)
-ClearAll[masterDefinition,masterSeries,epsilonTermText];
+ClearAll[masterDefinition,masterSeries,epsilonTermText,laurentPolyText,compileMappedEpsilon];
 masterDefinition[vi_VacuumIntegral]:=Module[{a=List@@vi,m},
  If[Length[a]===2&&a[[1]]===1,Return[<|"MinimumOrder"->-1,"AvailableOrder"->Infinity,"Branch"->"tadpole"|>]];
  If[Length[a]=!=6||Take[a,3]=!={1,1,1},Return[fail["MasterIntegral","Reduce the integral before Laurent expansion."]]];
@@ -30,10 +30,13 @@ masterSeries[vi_VacuumIntegral,e_,mu_,order_Integer]:=Module[{a=List@@vi,definit
 (* Rational denominators factor into regulator-only and constant parts.
    Constant residues, including logs and special constants, are opaque scalar
    coefficients to FORM. No rational epsilon expansion is done by this compiler. *)
-epsilonTermText[coefficient_,e_,rules_]:=Catch[Module[{parts,strings={},factors,free,dependent,numerator,poly},
- parts=If[Head[Apart[coefficient,e]]===Plus,List@@Apart[coefficient,e],{Apart[coefficient,e]}];
+epsilonTermText[coefficient_,e_,rules_]:=Catch[Module[{apart,parts,strings={},factoredDen,factors,free,dependent,numerator,poly},
+ If[TrueQ[coefficient===0],Throw["0","EpsilonCompilerFailure"]];
+ apart=Apart[coefficient,e];
+ parts=If[Head[apart]===Plus,List@@apart,{apart}];
  Do[
-  factors=If[Head[Factor[Denominator[Together[part]]]]===Times,List@@Factor[Denominator[Together[part]]],{Factor[Denominator[Together[part]]]}];
+  factoredDen=Factor[Denominator[Together[part]]];
+  factors=If[Head[factoredDen]===Times,List@@factoredDen,{factoredDen}];
   free=Times@@Select[factors,FreeQ[#,e]&];dependent=Times@@Select[factors,!FreeQ[#,e]&];
   If[!AllTrue[Cases[dependent,_Symbol,Infinity],#===e&],Throw[fail["RegulatorDenominator","Regulator-dependent denominators must factor from physical parameters."],"EpsilonCompilerFailure"]];
   numerator=Expand[part*free*dependent];
@@ -44,9 +47,50 @@ epsilonTermText[coefficient_,e_,rules_]:=Catch[Module[{parts,strings={},factors,
  If[strings==={},"0","("<>StringRiffle[strings,"+"]<>")"]
 ],"EpsilonCompilerFailure"];
 
-LaurentVacuum[expression_,e_Symbol,mu_,order_Integer,config_Association]:=Module[
+(* Fast compiler for known Laurent polynomials in e (e.g., master-integral series),
+   avoiding unnecessary Apart/Factor calls. *)
+laurentPolyText[poly_,e_,rules_]:=Module[{val,shift,shifted,rows,p,strings={}},
+ If[TrueQ[poly===0],Return["0"]];
+ val=laurentValuation[poly,e];
+ If[FailureQ[val]||!IntegerQ[val],Return[epsilonTermText[poly,e,rules]]];
+ shift=Max[0,-val];
+ shifted=Expand[e^shift*poly];
+ If[!PolynomialQ[shifted,e],Return[epsilonTermText[poly,e,rules]]];
+ rows=CoefficientRules[shifted,{e}];
+ Do[
+  p=First[First[row]]-shift;
+  AppendTo[strings,formText[Last[row]/.rules]<>If[p>=0,"*fmRat("<>formText[e^p/.rules]<>",1)","*fmRat(1,"<>formText[e^(-p)/.rules]<>")"]],
+  {row,rows}];
+ If[strings==={},"0","("<>StringRiffle[strings,"+"]<>")"]
+];
+
+(* Compile a multivariate rational coefficient in e by factoring out polynomial
+   constant variables first and caching univariate rational compilations in e. *)
+compileMappedEpsilon[expr_,e_,rules_]:=Catch[Module[
+ {mapped,eSym=e/.rules,allSyms,polyVars,cRules,strings={},mon,rat,ratText,cText},
+ If[TrueQ[expr===0],Throw["0","EpsilonCompilerFailure"]];
+ mapped=expr/.rules;
+ If[FreeQ[mapped,eSym],Throw[formText[mapped]<>"*fmRat(1,1)","EpsilonCompilerFailure"]];
+ allSyms=DeleteDuplicates[Cases[mapped,_Symbol,Infinity]];
+ polyVars=Select[allSyms,#=!=eSym&&PolynomialQ[mapped,#]&];
+ If[polyVars==={},Throw[epsilonTermText[expr,e,rules],"EpsilonCompilerFailure"]];
+ cRules=CoefficientRules[mapped,polyVars];
+ Do[
+  {mon,rat}={First[r],Last[r]};
+  If[TrueQ[rat===0],Continue[]];
+  ratText=If[AssociationQ[$laurentRatCache]&&KeyExistsQ[$laurentRatCache,rat],$laurentRatCache[rat],
+   With[{compiled=epsilonTermText[rat,eSym,{}]},
+    If[FailureQ[compiled],Throw[compiled,"EpsilonCompilerFailure"]];
+    If[AssociationQ[$laurentRatCache],AssociateTo[$laurentRatCache,rat->compiled]];compiled]];
+  cText=formText[Times@@MapThread[Power,{polyVars,mon}]];
+  AppendTo[strings,If[cText==="1",ratText,cText<>"*"<>ratText]],
+  {r,cRules}];
+ If[strings==={},"0","("<>StringRiffle[strings,"+"]<>")"]
+],"EpsilonCompilerFailure"];
+
+LaurentVacuum[expression_,e_Symbol,mu_,order_Integer,config_Association]:=Block[{$laurentRatCache=<||>},Module[
  {expr=expression,integrals,definitions,budget,slots,poly,rows,table,constantAtoms,scalarSymbols,
-  constants,rules,back,strings={},coefficient,source,job,result,component,branches,minimumOverall,expansionDepth},
+  constants,rules,back,strings={},coeffText,masterText,masterProd,source,job,result,minimumOverall,expansionDepth},
  expr=expr/.{VacuumIntegral[_,0]->0,VacuumIntegral[1,1,1,0,0,0]->0};
  expr=expr/.D->4-2e;
  integrals=DeleteDuplicates[Cases[expr,_VacuumIntegral,{0,Infinity}]];
@@ -64,25 +108,25 @@ LaurentVacuum[expression_,e_Symbol,mu_,order_Integer,config_Association]:=Module
  (* Aliases include exact roots, scalar products, logs and Clausen constants. *)
  constantAtoms=DeleteDuplicates[Cases[{expr,Values[table]},x:(Log[_]|Zeta[_]|Clausen2[_]|SP[_,_]|Power[_,Rational[_,_]])/;FreeQ[x,e],Infinity]];
  scalarSymbols=DeleteDuplicates[Cases[{expr,Values[table]},x_Symbol/;!MemberQ[Join[{e,VacuumIntegral,SP,Clausen2},slots],x],Infinity]];
- constants=Join[constantAtoms,Complement[scalarSymbols,Cases[constantAtoms,_Symbol,Infinity]]];
- (* Keeping symbol aliases as well as function aliases allows outer algebraic factors. *)
  constants=DeleteDuplicates[Join[constantAtoms,scalarSymbols]];
  rules=Join[MapIndexed[#1->Symbol["fmConstant"<>ToString[First[#2]]]&,constants],{e->Symbol["fmEpsilon"]}];
  back=rules/.Rule[x_,y_]:>Rule[Symbol["FeAmMatch2`FORM`"<>SymbolName[y]],x];
  Do[
-  component=If[slots==={},Last[row],Last[row]*Times@@MapThread[If[#2===0,1,#1^#2]&,{Values[table],First[row]}]];
-  (* Master tables are known Laurent polynomials. Apart separates their finite
-     factors from exact rational reduction coefficients; FORM executes expansion. *)
-  coefficient=epsilonTermText[component,e,rules];If[FailureQ[coefficient],Return[coefficient]];
-  AppendTo[strings,coefficient],{row,rows}];
- source="Off Statistics;\nSymbols fmEpsilon,fmImag"<>
+  coeffText=compileMappedEpsilon[Last[row],e,rules];
+  If[FailureQ[coeffText],Return[coeffText]];
+  If[slots==={},
+   AppendTo[strings,coeffText],
+   masterProd=Times@@MapThread[If[#2===0,1,#1^#2]&,{Values[table],First[row]}];
+   masterText=laurentPolyText[masterProd,e,rules];
+   If[FailureQ[masterText],Return[masterText]];
+   AppendTo[strings,"("<>coeffText<>")*("<>masterText<>")"]],
+  {row,rows}];
+ source="Off Statistics;\nSymbols fmEpsilon,fmImag,x"<>
    If[constants=!={},","<>StringRiffle[formText/@(constants/.rules),","],""]<>";\nCF fmRat;\nPolyRatFun fmRat;\nL Result="<>
    If[strings==={},"0",StringRiffle[strings,"+"]]<>";\n.sort\nPolyRatFun fmRat(expand,fmEpsilon,"<>ToString[expansionDepth]<> ");\n.sort\nPolyRatFun;\nid fmRat(x?)=x;\nif (count(fmEpsilon,1)>"<>ToString[order]<>") discard;\n.sort\nFormat Mathematica;\n#write <result.out> \"%E\",Result\n.end\n";
- (* x is only a wildcard in the final one-argument polynomial wrapper. *)
- source=StringReplace[source,"Symbols fmEpsilon,fmImag"->"Symbols fmEpsilon,fmImag,x"];
  job=RunFORMTask[source,config];If[FailureQ[job],Return[job]];
  result=readExpression[FileNameJoin[{job["directory"],"result.out"}]];If[FailureQ[result],Return[result]];
  result=result/.back;
  <|"Expression"->result,"Stage"->"MSbar_laurent_evaluated","Order"->order,"Precision"->budget,
   "FORMExpansionDepth"->expansionDepth,"Job"->job,"PhysicalCoefficients"->Null|>
-];
+]];

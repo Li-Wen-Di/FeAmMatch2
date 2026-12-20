@@ -1,22 +1,36 @@
 (* Exact local vertices and data-driven off-shell coefficient responses. *)
-ClearAll[localMonomialVertex,independentExternalMomenta,canonicalMomentumPolynomial,scalarResponseRows];
-localMonomialVertex[row_Association,external_List,momenta_List]:=Catch[Module[{jets=row["Jets"],different,types,positions,assignments,choices,weight,labels,pairs,term,result=0,map},
+ClearAll[localMonomialMomentum,canonicalLocalMomentumCache,canonicalLocalMomentum,localMonomialVertex,independentExternalMomenta,canonicalMomentumPolynomial,scalarResponseRows];
+localMonomialMomentum[row_Association,external_List,momenta_List]:=Catch[Module[{jets=row["Jets"],different,types,assignments,choices,weight,labels,labelPairs,result=0,map},
  If[Sort[row["Fields"]]=!=Sort[external],Throw[0,"FM2TheoryStage"]];
  different=Select[Range[Length[jets]],jets[[#,2]]=!={}&];
+ If[different==={},Throw[Times@@(Factorial/@Values[Counts[external]]),"FM2TheoryStage"]];
  types=DeleteDuplicates[external];
  weight=Times@@Table[Factorial[Count[external,f]-Count[jets[[different,1]],f]],{f,types}];
- If[different==={},Throw[row["Coefficient"]*Times@@(Factorial/@Values[Counts[external]]),"FM2TheoryStage"]];
  choices=Table[With[{ds=Select[different,jets[[#,1]]===f&],ps=Flatten[Position[external,f]]},
   Thread[ds->#]&/@Permutations[ps,{Length[ds]}]],{f,types}];
  assignments=Flatten[#,1]&/@Tuples[choices];
  labels=DeleteDuplicates[Flatten[jets[[All,2]]]];
+ labelPairs=Table[Flatten[Table[ConstantArray[slot,Count[jets[[slot,2]],label]],{slot,different}]],{label,labels}];
+ If[AnyTrue[labelPairs,Length[#]=!=2&],Throw[fail["ScalarContractions","Vertex contraction is not a Lorentz scalar."],"FM2TheoryStage"]];
  Do[
   map=Association[assignment];
-  term=Times@@Table[pairs=Flatten[Table[ConstantArray[slot,Count[jets[[slot,2]],label]],{slot,different}]];
-    If[Length[pairs]=!=2,Throw[fail["ScalarContractions","Vertex contraction is not a Lorentz scalar."],"FM2TheoryStage"]];
-    SP[momenta[[map[pairs[[1]]]]],momenta[[map[pairs[[2]]]]]],{label,labels}];
-  result+=term,{assignment,assignments}];
- Expand[(-I)^row["DerivativeOrder"]*weight*row["Coefficient"]*result]
+  result+=Times@@(SP[momenta[[map[#[[1]]]]],momenta[[map[#[[2]]]]]]&/@labelPairs),
+  {assignment,assignments}];
+ (-I)^row["DerivativeOrder"]*weight*result
+],"FM2TheoryStage"];
+canonicalLocalMomentumCache=<||>;
+canonicalLocalMomentum[row_Association,external_List,momenta_List]:=Catch[Module[{key={row["Jets"],external,momenta},raw,res},
+ If[KeyExistsQ[canonicalLocalMomentumCache,key],Throw[canonicalLocalMomentumCache[key],"FM2TheoryStage"]];
+ raw=localMonomialMomentum[row,external,momenta];
+ If[FailureQ[raw],Throw[raw,"FM2TheoryStage"]];
+ res=canonicalMomentumPolynomial[raw,momenta];
+ If[!FailureQ[res],AssociateTo[canonicalLocalMomentumCache,key->res]];
+ res
+],"FM2TheoryStage"];
+localMonomialVertex[row_Association,external_List,momenta_List]:=Catch[Module[{mom},
+ mom=localMonomialMomentum[row,external,momenta];
+ If[FailureQ[mom],Throw[mom,"FM2TheoryStage"]];
+ Expand[row["Coefficient"]*mom]
 ],"FM2TheoryStage"];
 ScalarLocalVertex[theory_Association,external_List,momenta_List]:=Catch[Module[{terms,result},
  If[Length[external]=!=Length[momenta]||!AllTrue[momenta,Head[#]===Symbol&],Throw[fail["VertexMomenta","Supply one distinct symbolic momentum for each external scalar."],"FM2TheoryStage"]];

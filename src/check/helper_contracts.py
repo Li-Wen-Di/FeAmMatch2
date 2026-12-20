@@ -38,6 +38,16 @@ def main():
     checks['one_pi_excludes_heavy_bridge'] = entry.graph_reason(graph, one_pi) == 'excluded_propagator_bridge'
     light = copy.deepcopy(graph); light['remnant_propagators'][0]['field'] = 'phi'
     checks['light_bridge_excluded'] = entry.graph_reason(light, policy) == 'excluded_light_bridge'
+    control = 'options = noselfloop;\ntrue = vsum[epow,2,2];\n'
+    opts, rules = entry.apply_qgraf_preselection(control, one_pi, {'phi','H'})
+    checks['QGRAF_onepi_preserves_existing_options'] = (
+        'options = noselfloop, onepi;' in opts and rules == ['options:onepi'])
+    selected, rules = entry.apply_qgraf_preselection(
+        control, dict(policy, external_only_fields=['source','already_absent'], tadpole_free=True),
+        {'phi','H','source'})
+    checks['QGRAF_UV_preselection_respects_graph_policy'] = (
+        selected == control + 'true = bridge[phi, 0, 0];\ntrue = iprop[source, 0, 0];\n'
+        and rules == ['true = bridge[phi, 0, 0];', 'true = iprop[source, 0, 0];'])
     checks['bookkeeping_source_never_propagates'] = entry.graph_reason(
         light, dict(policy, external_only_fields=['phi'])) == 'excluded_auxiliary_internal_line'
     tadpole = copy.deepcopy(graph); tadpole['outgoing_propagators'][0]['vertex_index'] = 1

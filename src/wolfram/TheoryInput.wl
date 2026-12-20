@@ -74,7 +74,7 @@ scalarTermData[term_,fields_List]:=Catch[Module[{factors,coefficient=1,jets={},b
 
 ExtractScalarTerms[theory_Association]:=Catch[Module[{fields=Lookup[theory,"FieldSymbols",{}],lag=Lookup[theory,"Lagrangian",Missing[]],terms,result},
  If[fields==={}||MissingQ[lag],Throw[fail["TheoryObject","Load a scalar action before extracting terms."],"FM2TheoryStage"]];
- terms=If[Head[Expand[lag]]===Plus,List@@Expand[lag],{Expand[lag]}];
+ terms=expandTerms[lag];
  result=scalarTermData[#,fields]&/@terms;If[AnyTrue[result,FailureQ],Throw[SelectFirst[result,FailureQ],"FM2TheoryStage"]];result
 ],"FM2TheoryStage"];
 
@@ -135,6 +135,22 @@ CreateMatchingTask[uvInput_,eftInput_,request_Association:<||>]:=Catch[Module[{u
  mapping=Lookup[request,"LightFieldMap",Automatic];
  If[mapping===Automatic,mapping=Table[With[{name=Lookup[f,"Name",SymbolName[f["Symbol"]]]},If[!KeyExistsQ[byName,name],Throw[fail["LightFieldMap","Provide LightFieldMap when UV/EFT field names differ."],"FM2TheoryStage"]];f["Symbol"]->byName[name]],{f,eftLight}]];
  If[!ListQ[mapping]||Sort[First/@mapping]=!=Sort[Lookup[eftLight,"Symbol"]]||Sort[Last/@mapping]=!=Sort[Lookup[uvLight,"Symbol"]],Throw[fail["LightFieldMap","The EFT light-field map must bijectively cover the UV light fields."],"FM2TheoryStage"]];
+ (* Cross-model symbol collision check: only matched light fields may share names;
+    all UV and EFT parameter names, heavy field names, and export-reserved names must be disjoint. *)
+ Module[{uvHeavyNames,uvFieldNames,uvParamNames,eftFieldNames,eftParamNames,reserved={"h","mu"}},
+  uvHeavyNames=SymbolName/@Lookup[Select[uv["Fields"],#["Role"]==="heavy"&],"Symbol"];
+  uvFieldNames=SymbolName/@uv["FieldSymbols"];
+  uvParamNames=SymbolName/@Keys[uv["Parameters"]];
+  eftFieldNames=SymbolName/@eft["FieldSymbols"];
+  eftParamNames=SymbolName/@Keys[eft["Parameters"]];
+  If[Intersection[uvParamNames,eftParamNames]=!={},
+   Throw[fail["CrossModelSymbolCollision","UV and EFT parameter names must be disjoint; only matched light fields may share names: "<>ToString[Intersection[uvParamNames,eftParamNames]]],"FM2TheoryStage"]];
+  If[Intersection[uvHeavyNames,Join[eftFieldNames,eftParamNames]]=!={}||
+     Intersection[uvParamNames,eftFieldNames]=!={}||
+     Intersection[eftParamNames,uvFieldNames]=!={},
+   Throw[fail["CrossModelSymbolCollision","UV and EFT field/parameter names conflict outside matched light fields."],"FM2TheoryStage"]];
+  If[Intersection[Join[uvFieldNames,uvParamNames,eftFieldNames,eftParamNames],reserved]=!={},
+   Throw[fail["ReservedExportSymbol","User model symbols must not collide with reserved export symbols (h, mu): "<>ToString[Intersection[Join[uvFieldNames,uvParamNames,eftFieldNames,eftParamNames],reserved]]],"FM2TheoryStage"]]];
  With[{resolvedRequest=Join[<|"Loops"->loops,"MaxDimension"->dimension,"PhysicalBasis"->Automatic,"Scheme"->"MSbar","Tadpole"->"MSbar","Vacuum"->"origin"|>,request,<|"ParameterWeights"->parameterWeights|>]},
  <|"Schema"->"feammatch2.matching-task.v2","UV"->uv,"EFT"->eft,"Request"->resolvedRequest,
   "LightFieldMap"->mapping,"Identity"->theoryIdentity[{uv["Identity"],eft["Identity"],resolvedRequest,mapping}],"Stage"->"input_frozen"|>]

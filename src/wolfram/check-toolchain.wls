@@ -1,0 +1,10 @@
+$HistoryLength=0;
+root=DirectoryName[$InputFileName,3];
+Get[FileNameJoin[{root,"src","wolfram","FeAmMatch2.wl"}]];
+config=ImportString[Environment["FM2_RESOLVED_TOOLCHAIN"],"RawJSON"];
+If[!AssociationQ[config],Print["The resolved toolchain is invalid."];Exit[2]];
+report=CheckToolchain[config,"RequireABC4EFT"->True];
+If[!AssociationQ[report]||!TrueQ[report["passed"]],Print[InputForm[report]];Exit[1]];
+If[Export[Environment["FM2_TOOLCHAIN_RECEIPT"],report,"RawJSON"]===$Failed,Exit[1]];
+Print["Full toolchain check passed."];
+Exit[0];
