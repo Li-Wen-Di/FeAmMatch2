@@ -114,9 +114,10 @@ LoadUVModel[input_]:=theoryInput[input,"UV"];
 LoadEFTModel[input_]:=theoryInput[input,"EFT"];
 
 CreateMatchingTask[uvInput_,eftInput_,request_Association:<||>]:=Catch[Module[{uv,eft,uvLight,eftLight,mapping,byName,loops,dimension,parameterWeights,heavy,potential,heavyMasses,lightMasses},
- If[Complement[Keys[request],{"Loops","MaxDimension","PhysicalBasis","Scheme","Tadpole","Vacuum","ParameterWeights","LightFieldMap","PhysicalFieldMap","LoopSymbol","BasisConversionCounting"}]=!={},Throw[fail["RequestKeys","Unknown matching request field. Use the single current action-input workflow."],"FM2TheoryStage"]];
- If[!MemberQ[{"FixedUVLightMass","EFTSoftMass"},Lookup[request,"BasisConversionCounting","FixedUVLightMass"]],
-  Throw[fail["BasisConversionCounting","Choose FixedUVLightMass or EFTSoftMass for the physical basis conversion."],"FM2TheoryStage"]];
+ (* Accept an explicit soft-mass declaration from existing requests. *)
+ If[Lookup[request,"BasisConversionCounting","EFTSoftMass"]=!="EFTSoftMass",
+  Throw[fail["BasisConversionCounting","Only EFT soft-mass counting is supported. Remove the counting option to use it."],"FM2TheoryStage"]];
+ If[Complement[Keys[KeyDrop[request,"BasisConversionCounting"]],{"Loops","MaxDimension","PhysicalBasis","Scheme","Tadpole","Vacuum","ParameterWeights","LightFieldMap","PhysicalFieldMap","LoopSymbol"}]=!={},Throw[fail["RequestKeys","Unknown matching request field. Use the single current action-input workflow."],"FM2TheoryStage"]];
  uv=If[AssociationQ[uvInput]&&Lookup[uvInput,"Kind",""]==="UV",uvInput,LoadUVModel[uvInput]];
  If[FailureQ[uv],Throw[uv,"FM2TheoryStage"]];eft=If[AssociationQ[eftInput]&&Lookup[eftInput,"Kind",""]==="EFT",eftInput,LoadEFTModel[eftInput]];If[FailureQ[eft],Throw[eft,"FM2TheoryStage"]];
  loops=Lookup[request,"Loops",2];dimension=Lookup[request,"MaxDimension",6];
@@ -153,7 +154,7 @@ CreateMatchingTask[uvInput_,eftInput_,request_Association:<||>]:=Catch[Module[{u
    Throw[fail["CrossModelSymbolCollision","UV and EFT field/parameter names conflict outside matched light fields."],"FM2TheoryStage"]];
   If[Intersection[Join[uvFieldNames,uvParamNames,eftFieldNames,eftParamNames],reserved]=!={},
    Throw[fail["ReservedExportSymbol","User model symbols must not collide with reserved export symbols (h, mu): "<>ToString[Intersection[Join[uvFieldNames,uvParamNames,eftFieldNames,eftParamNames],reserved]]],"FM2TheoryStage"]]];
- With[{resolvedRequest=Join[<|"Loops"->loops,"MaxDimension"->dimension,"PhysicalBasis"->Automatic,"Scheme"->"MSbar","Tadpole"->"MSbar","Vacuum"->"origin"|>,request,<|"ParameterWeights"->parameterWeights|>]},
+ With[{resolvedRequest=Join[<|"Loops"->loops,"MaxDimension"->dimension,"PhysicalBasis"->Automatic,"Scheme"->"MSbar","Tadpole"->"MSbar","Vacuum"->"origin"|>,KeyDrop[request,"BasisConversionCounting"],<|"ParameterWeights"->parameterWeights|>]},
  <|"Schema"->"feammatch2.matching-task.v2","UV"->uv,"EFT"->eft,"Request"->resolvedRequest,
   "LightFieldMap"->mapping,"Identity"->theoryIdentity[{uv["Identity"],eft["Identity"],resolvedRequest,mapping}],"Stage"->"input_frozen"|>]
 ],"FM2TheoryStage"];

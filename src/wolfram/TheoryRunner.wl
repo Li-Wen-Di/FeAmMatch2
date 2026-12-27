@@ -14,8 +14,8 @@ buildCleanExportRules[exprs_List,task_Association,basis_Association]:=Catch[Modu
   Which[
    s===ScalarJet||s===SP||s===Clausen2,Continue[],
    StringStartsQ[ctx,"FeAmMatch2`Input"]||StringStartsQ[ctx,"FeAmMatch2`Physical"]||
-   StringStartsQ[ctx,"FeAmMatch2`Conversion"]||StringStartsQ[ctx,"FeAmMatch2`HigherGreen"]||
-   StringStartsQ[ctx,"FeAmMatch2`HigherPhysical"]||StringStartsQ[ctx,"FeAmMatch2`Lorentz"]||
+   StringStartsQ[ctx,"FeAmMatch2`Conversion"]||
+   StringStartsQ[ctx,"FeAmMatch2`Lorentz"]||
    StringStartsQ[ctx,"FeAmMatch2`Model`"]||StringStartsQ[name,"physicalLorentz"],
     target=Symbol["Global`"<>Lookup[allowedMerge,s,name]];
     If[KeyExistsQ[targets,target]&&targets[target]=!=s&&!(KeyExistsQ[allowedMerge,s]&&KeyExistsQ[allowedMerge,targets[target]]&&allowedMerge[s]===allowedMerge[targets[target]]),
@@ -36,8 +36,8 @@ truncateTheoryCoefficientRules[theory_,rules_,task_,physical_:False]:=Catch[Modu
   AppendTo[output,First[rule]->Factor[value]],{rule,rules}];output
 ],"FM2TheoryStage"];
 runTheoryMatching[task_,directory_,configuration_]:=Catch[Module[
- {out=ExpandFileName[directory],config,request=task["Request"],eft=task["EFT"],plan,basis,higherPhysical,higherGreen,conversionDim,conversionRequest,conversion,green,physical,h,loops,rules,conversionRules,extendedConversionRules,targetPhysicalRules,physicalRules,one,two,finite,status,preflight,sourceSnapshot,externalSnapshot,map,roundTrip,oneLoopResiduals=<||>},
- If[Complement[Keys[request],{"Loops","MaxDimension","PhysicalBasis","Scheme","Tadpole","Vacuum","ParameterWeights","LightFieldMap","PhysicalFieldMap","LoopSymbol","BasisConversionCounting"}]=!={},Throw[fail["RequestKeys","Recreate this task with the current CreateMatchingTask API."],"FM2TheoryStage"]];
+ {out=ExpandFileName[directory],config,request=task["Request"],eft=task["EFT"],plan,basis,conversionRequest,conversion,green,physical,h,loops,rules,conversionRules,targetPhysicalRules,physicalRules,one,two,finite,status,preflight,sourceSnapshot,externalSnapshot,map,roundTrip},
+ If[Complement[Keys[request],{"Loops","MaxDimension","PhysicalBasis","Scheme","Tadpole","Vacuum","ParameterWeights","LightFieldMap","PhysicalFieldMap","LoopSymbol"}]=!={},Throw[fail["RequestKeys","Recreate this task with the current CreateMatchingTask API."],"FM2TheoryStage"]];
  If[!DirectoryQ[out],CreateDirectory[out,CreateIntermediateDirectories->True]];
  status=<|"Schema"->"feammatch2.run-status.v2","Status"->"running","TaskIdentity"->task["Identity"],"Loops"->request["Loops"],"MatchingMethod"->"UVHardMSbar","LocalPoleBackend"->"FeAmGen1PIFORM"|>;
  AssociateTo[$runDetails,"Matching"->status];
@@ -53,40 +53,34 @@ runTheoryMatching[task_,directory_,configuration_]:=Catch[Module[
   "ProductionSources"->sourceSnapshot,"ExternalSources"->externalSnapshot,"TaskIdentity"->task["Identity"]|>];
  plan=timedStage["PlanMatching",PlanMatching[task]];If[FailureQ[plan],Throw[plan,"FM2TheoryStage"]];
  loops=request["Loops"];h=Lookup[request,"LoopSymbol",modelSymbol["h"]];
- conversionDim=request["MaxDimension"]+If[Lookup[request,"BasisConversionCounting","FixedUVLightMass"]==="EFTSoftMass",0,2 loops];
  basis=timedStage["ResolvePhysicalBasis",ResolvePhysicalBasis[eft,request,FileNameJoin[{out,"basis"}],config]];If[FailureQ[basis],Throw[basis,"FM2TheoryStage"]];
- higherPhysical=timedStage["ResolveHigherDimPhysicalBasis",ResolveHigherDimPhysicalBasis[eft,basis,request,conversionDim,FileNameJoin[{out,"basis"}],config]];If[FailureQ[higherPhysical],Throw[higherPhysical,"FM2TheoryStage"]];
  green=timedStage["TreeMatching",diagramTreeMatching[task,out<>"/tree",config]];If[FailureQ[green],Throw[green,"FM2TheoryStage"]];
  config=Join[config,<|"DiagramTree"->green|>];
  rules=green["Rules"];
  If[loops===2,
   two=MatchTheoryTwoLoop[task,FileNameJoin[{out,"loops","two"}],config];If[FailureQ[two],Throw[two,"FM2TheoryStage"]];one=two["OneLoop"];
-  oneLoopResiduals=Lookup[one,"HigherDimOneLoopResiduals",<||>];
   If[TrueQ[Lookup[config,"KeepWork",False]],writeResultArtifact[out,"loop-evidence",two]];
   rules=Thread[eft["WilsonCoefficients"]->((Last/@rules)+h(Coefficient[#,modelSymbol["eps"],0]&/@(Last/@one["OneLoopLaurentRules"]))+h^2(Coefficient[#,modelSymbol["eps"],0]&/@(Last/@two["TwoLoopLaurentRules"])) )]];
  If[loops===1,
   one=MatchTheoryOneLoop[task,FileNameJoin[{out,"loops","one"}],config];If[FailureQ[one],Throw[one,"FM2TheoryStage"]];
-  oneLoopResiduals=Lookup[one,"HigherDimOneLoopResiduals",<||>];
   If[TrueQ[Lookup[config,"KeepWork",False]],writeResultArtifact[out,"loop-evidence",one]];
   finite=Last/@one["OneLoopLaurentRules"];finite=Coefficient[#,modelSymbol["eps"],0]&/@finite;
   rules=Thread[eft["WilsonCoefficients"]->((Last/@rules)+h finite)]];
  conversionRules=rules;rules=truncateTheoryCoefficientRules[eft,rules,task];If[FailureQ[rules],Throw[rules,"FM2TheoryStage"]];
- higherGreen=timedStage["BuildHigherDimGreenExtension",buildHigherDimGreenExtension[task,green["Rules"],oneLoopResiduals,conversionDim]];If[FailureQ[higherGreen],Throw[higherGreen,"FM2TheoryStage"]];
- conversionRequest=Join[request,<|"ConversionMaxDimension"->conversionDim,"MaxFieldDegree"->request["MaxDimension"]|>];
- conversion=timedStage["DeriveBasisConversion",DeriveBasisConversion[higherGreen["ExtendedEFT"],higherPhysical["ExtendedPhysical"],conversionRequest]];If[FailureQ[conversion],Throw[conversion,"FM2TheoryStage"]];
- extendedConversionRules=Join[conversionRules,higherGreen["HigherRules"]];
- physical=timedStage["ApplyBasisConversion",ApplyBasisConversion[conversion,extendedConversionRules,basis["WilsonCoefficients"]]];If[FailureQ[physical],Throw[physical,"FM2TheoryStage"]];
- targetPhysicalRules=Select[physical["Rules"],MemberQ[basis["WilsonCoefficients"],First[#]]&];
+ conversionRequest=Join[request,<|"MaxFieldDegree"->request["MaxDimension"]|>];
+ conversion=timedStage["DeriveBasisConversion",DeriveBasisConversion[eft,basis,conversionRequest]];If[FailureQ[conversion],Throw[conversion,"FM2TheoryStage"]];
+ physical=timedStage["ApplyBasisConversion",ApplyBasisConversion[conversion,conversionRules,basis["WilsonCoefficients"]]];If[FailureQ[physical],Throw[physical,"FM2TheoryStage"]];
+ targetPhysicalRules=physical["Rules"];
  physicalRules=truncateTheoryCoefficientRules[basis,targetPhysicalRules,task,True];
  If[FailureQ[physicalRules],Throw[physicalRules,"FM2TheoryStage"]];
- physical=Join[physical,<|"ConversionMaxDimension"->conversionDim,"HigherDimPhysicalRules"->Select[physical["Rules"],!MemberQ[basis["WilsonCoefficients"],First[#]]&]|>];
- map=physicalCoefficientMap[physical,basis,rules,conversionRules,task,higherGreen,higherPhysical];
+ map=physicalCoefficientMap[physical,basis,rules,conversionRules,task];
  roundTrip=timedStage["VerifyCoefficientMap",ReconstructPhysicalCoefficients[map,rules]];
  If[FailureQ[roundTrip]||First/@physicalRules=!=First/@roundTrip||
     !AllTrue[MapThread[Subtract,{Last/@physicalRules,Last/@roundTrip}],TrueQ[Together[Expand[#]]===0]&],
    Throw[fail["CoefficientMap","The exported coefficient map does not reproduce the physical coefficients."],"FM2TheoryStage"]];
  physical=Join[physical,<|"UntruncatedRules"->targetPhysicalRules,"Rules"->physicalRules,
-  "Lagrangian"->(basis["Lagrangian"]/.physicalRules),"PowerCounting"->request["ParameterWeights"]|>];
+  "Lagrangian"->(basis["Lagrangian"]/.physicalRules),"PowerCounting"->request["ParameterWeights"],
+  "ConversionMaxDimension"->request["MaxDimension"],"BasisConversionCounting"->map["BasisConversionCounting"]|>];
  Do[If[!DirectoryQ[path],CreateDirectory[path,CreateIntermediateDirectories->True]],
   {path,FileNameJoin[{out,"results",#}]& /@ {"green","physical"}}];
  With[{basisExport=KeyTake[basis,{"Fields","Parameters","Lagrangian","WilsonCoefficients","Identity"}]},
@@ -108,7 +102,7 @@ runTheoryMatching[task_,directory_,configuration_]:=Catch[Module[
     Put[pubMap,FileNameJoin[{out,"results","physical","coefficient-map.wl"}]]]]];
  If[sourceSnapshot=!=packageSourceSnapshot[],Throw[fail["SourcesChangedDuringRun","Production sources changed during this run. Checkpoints were retained, but the mixed-source run is not published as complete."],"FM2TheoryStage"]];
  If[externalSnapshot=!=externalSourceSnapshot[config],Throw[fail["ExternalSourcesChanged","An external tool or physics source changed during the run. Checkpoints were retained."],"FM2TheoryStage"]];
- status=Join[status,<|"Status"->"complete","GreenAudit"->"passed","PhysicalAudit"->"passed","PhysicalBasisIdentity"->basis["Identity"],"ConversionMaxDimension"->conversionDim,"SourceIdentity"->theoryIdentity[sourceSnapshot],"ExternalSourceIdentity"->theoryIdentity[externalSnapshot],
+ status=Join[status,<|"Status"->"complete","GreenAudit"->"passed","PhysicalAudit"->"passed","PhysicalBasisIdentity"->basis["Identity"],"ConversionMaxDimension"->request["MaxDimension"],"SourceIdentity"->theoryIdentity[sourceSnapshot],"ExternalSourceIdentity"->theoryIdentity[externalSnapshot],
   "Coverage"-><|"GreenRank"->plan["Response"]["Rank"],"CoefficientCount"->Length[eft["WilsonCoefficients"]],"GeneratedChannelCount"->Length[plan["Response"]["Channels"]],"AllGeneratedMomentumRowsChecked"->True,"FullGreenBasisCompletenessProven"->False|>,
   "ExternalEFTGraphGeneration"->(loops>0),
   "OverallTwoLoopPoleAudit"->"Inferred matching-trajectory counterterms; pole removal itself is not independent validation",

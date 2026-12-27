@@ -53,7 +53,7 @@ If[!FailureQ[check],
 
 The Wolfram interface accepts tool paths as an association or through environment
 variables. Request keys include `Loops` (0, 1 or 2), `MaxDimension` (4, 5 or 6),
-`PhysicalBasis`, `BasisConversionCounting`, `Scheme`, `Tadpole`, `Vacuum`, `ParameterWeights`,
+`PhysicalBasis`, `Scheme`, `Tadpole`, `Vacuum`, `ParameterWeights`,
 `LightFieldMap`, `PhysicalFieldMap` and `LoopSymbol`. The field maps identify
 corresponding fields when basis files use different names. Supply a target EFT
 action through `PhysicalBasis` to control the physical operator definitions.
@@ -80,18 +80,17 @@ The overall EFT two-loop counterterms are inferred along the matching trajectory
 
 ## Basis conversion counting
 
-`BasisConversionCounting` controls the final field redefinition and the precision
-of the physical coefficients in UV parameters. Both modes normalize the kinetic
-term and use the UV light mass in the hard expansion. Both retain the same
-Green matching and two-loop counterterm calculation, including the auxiliary
-dimension-eight terms and double dimension-six insertions for a dimension-six
-target. The choice of tadpole prescription is separate.
+The hard expansion uses the UV light mass. The physical basis conversion
+normalizes the kinetic term and counts the matched EFT mass parameter as soft.
+Its square must remain of order $p^2$ after threshold corrections, which can
+require tuning the UV light mass. This counting applies to the mass in the
+EFT Lagrangian.
 
-**EFTSoftMass** (both examples) assumes the matched EFT mass squared stays
-of order $p^2$ after threshold corrections. This can require tuning the UV
-light mass. The conversion stops at `MaxDimension`. For the two-scalar examples,
-operators of dimensions eight and ten do not enter the field redefinition.
-The mass in this counting is a Lagrangian parameter, not the pole mass.
+The field redefinition stops at `MaxDimension` at every loop order. For a
+dimension-six target, it uses no dimension-eight or dimension-ten operators.
+The two-loop counterterm calculation still requires auxiliary dimension-eight
+tree operators and double dimension-six insertions. The tadpole prescription
+is independent of this counting.
 
 The output still uses UV parameters. Each remaining loop order can replace
 one factor of $m_L^2$ by a threshold of order $h M^2$. At loop order $j$,
@@ -107,15 +106,10 @@ of $m_L^2/M^2$ in the physical coefficients are
 | `C2` (quartic) | 2 | 1 |
 | `C3` (sextic, including the inverse heavy mass squared) | 1 | 0 |
 
-**FixedUVLightMass** (default when omitted) holds the UV light mass fixed
-in the loop expansion. Heavy thresholds can promote higher-dimensional terms.
-The conversion proceeds through `MaxDimension + 2 * Loops` for
-operators with field multiplicity `n <= MaxDimension`. Tree-level higher-dimensional
-Green operators are extracted automatically from the classical heavy-field EOM,
-one-loop higher-dimensional Green operators (at two loops) are projected from the
-already-computed one-loop hard amplitudes, and higher-dimensional physical-basis
-operators are generated automatically via ABC4EFT unless an explicit higher-dimensional
-physical basis is provided.
+The program uses this prescription for all requests. Omit
+`BasisConversionCounting` in new input files. The explicit value `EFTSoftMass`
+in earlier requests is accepted as a redundant declaration. Other values
+are rejected. Regenerate results obtained with a different prescription.
 
 ## Outputs and reconstruction
 
@@ -123,7 +117,7 @@ physical basis is provided.
 |---|---|
 | `green/coefficients.wl` | Clean-symbol rules for the Wilson symbols in the input Green action |
 | `physical/basis.wl` | Clean-symbol physical action and the operator normalization |
-| `physical/coefficient-map.wl` | Symbolic conversion, Green loop inputs, precision corrections, and higher-dimensional Green/physical metadata needed at conversion precision |
+| `physical/coefficient-map.wl` | Symbolic conversion, Green loop inputs, and precision corrections for the physical coefficients |
 | `physical/coefficients.wl` | Clean-symbol matched physical Wilson rules |
 | `run-report.json` | Status, input hashes, toolchain, checks, timings and artifact paths |
 
@@ -142,11 +136,10 @@ physical = ReconstructPhysicalCoefficients[map, green];
 
 Some conversions use extra terms from the Green action before the final
 power-counting truncation. The map includes these terms explicitly and keeps the
-published Green rules at the requested order. In particular, the soft-mass
-examples use `GreenPrecisionCorrections` even though `HigherDimGreenInputs`
-is empty. Use the map and Green rules from the same run. The current reader
-accepts legacy v1 maps as fixed-UV-mass maps. Soft-mass maps use v2 so older
-readers cannot silently apply a fixed cutoff. The run report records
+published Green rules at the requested order. The map stores the additional light-mass
+terms in `GreenPrecisionCorrections`. Use the map and Green rules from the
+same run. Reconstruction accepts only v2 soft-mass maps with a conversion
+dimension equal to the target dimension. The run report records
 `Matching.BasisConversionCounting`, `Matching.ConversionMaxDimension`, wall-clock
 time and stage events. Nested events can overlap.
 

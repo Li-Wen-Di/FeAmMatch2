@@ -1,5 +1,5 @@
 (* Local jet calculus. Jet atoms are independent coordinates during differentiation. *)
-ClearAll[scalarJetAtom,scalarJetRestore,scalarActionTheory,scalarLoopSeries,scalarLocalRows,scalarWeightAction,scalarFieldDegreeTruncate,scalarConversionLoopLimit,scalarConversionTruncate,substituteConversionAction,canonicalJetSpec,scalarGroupedCanonicalTerms,scalarCanonicalizeByWeight,substituteWeightedShift];
+ClearAll[scalarJetAtom,scalarJetRestore,scalarActionTheory,scalarLoopSeries,scalarLocalRows,scalarWeightAction,scalarFieldDegreeTruncate,scalarConversionTruncate,substituteConversionAction,canonicalJetSpec,scalarGroupedCanonicalTerms,scalarCanonicalizeByWeight,substituteWeightedShift];
 ScalarJet[f_,ind_List]/;!OrderedQ[ind]:=ScalarJet[f,Sort[ind]];
 TotalScalarDerivative[expression_,mu_Symbol,fields_List]:=Catch[Module[{jets,atoms,rules,back,atomic,result},
  jets=DeleteDuplicates[Cases[expression,_ScalarJet,{0,Infinity}]];atoms=Table[Unique["jetAtom"],Length[jets]];
@@ -35,7 +35,6 @@ scalarJetDimensionTruncate[action_,fields_List,dimension_Integer]:=Module[{rho=U
 scalarFieldDegreeTruncate[action_,fields_List,maxDegree_]:=If[!IntegerQ[maxDegree],action,
  Module[{rho=Unique["fieldDegree"]},
   scaledPolynomialCut[action/.Join[{ScalarJet[f_,ind_]:>rho ScalarJet[f,ind]},Thread[fields->rho fields]],rho,maxDegree]]];
-scalarConversionLoopLimit[weight_Integer,targetWeight_Integer,loops_Integer]:=Max[-1,loops-Ceiling[Max[0,weight-targetWeight]/2]];
 scalarConversionTruncate[action_,fields_List,maxDegree_,t_,maxWeight_Integer,h_,loops_Integer]:=Module[{cut,rules},
  cut=Expand[scalarFieldDegreeTruncate[action,fields,maxDegree]];
  If[TrueQ[cut===0],Return[0]];

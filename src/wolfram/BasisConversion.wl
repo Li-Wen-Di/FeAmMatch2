@@ -51,22 +51,23 @@ scalarTransformationCandidates[fields_List,weight_Integer,maxFieldDegree_:Infini
  rows
 ],"FM2TheoryStage"];
 DeriveBasisConversion[green_Association,physical_Association,request_Association:<||>]:=Catch[Module[
- {dimension=Lookup[request,"MaxDimension",6],conversionDim,maxFieldDegree,fields=green["FieldSymbols"],mapping,candidates,parities,greenParities,physParities},
+ {dimension=Lookup[request,"MaxDimension",6],maxFieldDegree,fields=green["FieldSymbols"],mapping,candidates,parities,greenParities,physParities},
  If[!IntegerQ[dimension]||dimension<4,Throw[fail["ConversionDimension","Target basis conversion dimension must be an integer at least four."],"FM2TheoryStage"]];
- conversionDim=Lookup[request,"ConversionMaxDimension",dimension];
- If[!IntegerQ[conversionDim]||conversionDim<dimension,Throw[fail["ConversionDimension","ConversionMaxDimension cannot be smaller than MaxDimension."],"FM2TheoryStage"]];
- maxFieldDegree=Lookup[request,"MaxFieldDegree",If[conversionDim>dimension,dimension,Infinity]];
+ If[Lookup[request,"ConversionMaxDimension",dimension]=!=dimension||
+    Lookup[request,"BasisConversionCounting","EFTSoftMass"]=!="EFTSoftMass",
+  Throw[fail["ConversionDimension","Soft-mass conversion stops at MaxDimension."],"FM2TheoryStage"]];
+ maxFieldDegree=Lookup[request,"MaxFieldDegree",Infinity];
  mapping=Lookup[request,"PhysicalFieldMap",Thread[physical["FieldSymbols"]->fields]];
  If[Length[physical["FieldSymbols"]]=!=Length[fields]||Sort[Last/@mapping]=!=Sort[fields],Throw[fail["PhysicalFieldMap","Supply a bijective target-to-Green field map."],"FM2TheoryStage"]];
  If[!TrueQ[CheckLinearDependence[physical]["Independent"]],Throw[fail["PhysicalBasisDependent","The target local physical action contains dependent coefficient directions."],"FM2TheoryStage"]];
  greenParities=scalarExactParities[green];
  physParities=scalarExactParities[Join[physical,<|"FieldSymbols"->fields,"Lagrangian"->(physical["Lagrangian"]/.mapping)|>]];
  parities=Intersection[greenParities,physParities];
- candidates=Association[Table[w->scalarTransformationCandidates[fields,w,If[IntegerQ[maxFieldDegree],maxFieldDegree-1,Infinity],parities],{w,1,conversionDim-4}]];
+ candidates=Association[Table[w->scalarTransformationCandidates[fields,w,If[IntegerQ[maxFieldDegree],maxFieldDegree-1,Infinity],parities],{w,1,dimension-4}]];
  <|"Schema"->"feammatch2.basis-conversion.v1","Green"->green,"Physical"->physical,"PhysicalFieldMap"->mapping,"Candidates"->candidates,
-  "MaxFieldDegree"->maxFieldDegree,"ConversionMaxDimension"->conversionDim,"ExactParities"->parities,
-  "Request"->Join[<|"MaxDimension"->dimension,"ConversionMaxDimension"->conversionDim,"Loops"->2,"LoopSymbol"->modelSymbol["h"]|>,request],
-  "Identity"->theoryIdentity[{green["Identity"],physical["Identity"],request,conversionDim,maxFieldDegree}],
+  "MaxFieldDegree"->maxFieldDegree,"ConversionMaxDimension"->dimension,"ExactParities"->parities,
+  "Request"->Join[<|"MaxDimension"->dimension,"ConversionMaxDimension"->dimension,"Loops"->2,"LoopSymbol"->modelSymbol["h"]|>,request],
+  "Identity"->theoryIdentity[{green["Identity"],physical["Identity"],request,dimension,maxFieldDegree}],
   "Convention"->"Symmetric linear field maps; free transformation directions are set to zero only if every target coefficient is unique."|>
 ],"FM2TheoryStage"];
 
@@ -124,7 +125,7 @@ applyBasisConversionExact[conversion_Association,rules_List]:=Catch[Module[
   rawShifts,solvedShifts,action0,linearVar,knownW,knownByLoop,varPart,fieldAccum,physAccum,fieldVarsN,newVarsN,trialField,trialPhys,exprN,equations,sol,deltaSolved,
   matrixCache,fieldMaps={},reports={},desired,residual},
  fields=green["FieldSymbols"];t=Unique["eftWeight"];h=request["LoopSymbol"];loops=request["Loops"];
- maxWeight=Lookup[conversion,"ConversionMaxDimension",request["MaxDimension"]]-4;
+ maxWeight=request["MaxDimension"]-4;
  maxDeg=Lookup[conversion,"MaxFieldDegree",Infinity];
  coeffs=physical["WilsonCoefficients"];target=physical["Lagrangian"]/.conversion["PhysicalFieldMap"];
  weighted=scalarWeightAction[green,t]/.rules;
@@ -134,7 +135,7 @@ applyBasisConversionExact[conversion_Association,rules_List]:=Catch[Module[
   weightedTerms=ExtractScalarTerms[Join[green,<|"Lagrangian"->weighted|>]];
   If[FailureQ[weightedTerms],Throw[weightedTerms,"FM2TheoryStage"]];
   If[AnyTrue[weightedTerms,#["FieldDegree"]===1&&#["Coefficient"]=!=0&],
-   Throw[fail["LightTadpoleConversion","Higher-dimensional basis conversion with n<=MaxDimension pruning requires vanishing light-field tadpoles."],"FM2TheoryStage"]]];
+   Throw[fail["LightTadpoleConversion","Basis conversion with n<=MaxDimension pruning requires vanishing light-field tadpoles."],"FM2TheoryStage"]]];
  leading=Coefficient[Expand[weighted],t,0];
  normal=CanonicalizeFields[green,leading,h,loops];If[FailureQ[normal],Throw[normal,"FM2TheoryStage"]];
  action=substituteConversionAction[weighted,normal["FieldRules"],fields,maxDeg,t,maxWeight,h,loops];
@@ -149,9 +150,7 @@ applyBasisConversionExact[conversion_Association,rules_List]:=Catch[Module[
   rawShifts=Association[Table[f->Total[(#["Variable"]#["Expression"]&/@Select[candidates,#["Field"]===f&])],{f,fields}]];
   delta=Table[f->(f+t^w rawShifts[f]),{f,fields}];
   (* At fixed weight w, delta^(w) enters linearly through the w=0 action only.
-     Solving order by order in h keeps every linear system purely tree-level in its matrix.
-     Retain full loop order 0..loops at every weight because loop-induced hard mass
-     thresholds m_G^2 ~ h M^2 promote higher-weight terms into lower inverse-mass orders. *)
+     Solving order by order in h keeps every linear system purely tree-level in its matrix. *)
   action0=Coefficient[action,t,0];
   linearVar=If[w===0,0,Coefficient[substituteWeightedShift[action0,rawShifts,fields,maxDeg,t,w,w,h,loops],t,w]];
   If[FailureQ[linearVar],Throw[linearVar,"FM2TheoryStage"]];
@@ -196,7 +195,9 @@ applyBasisConversionExact[conversion_Association,rules_List]:=Catch[Module[
    the local-action linear solve independent of expression size. *)
 ApplyBasisConversion[conversion_Association,rules_List,targetCoefficients_:All]:=Catch[Module[
  {green=conversion["Green"],physical=conversion["Physical"],h=conversion["Request"]["LoopSymbol"],loops=conversion["Request"]["Loops"],
-  targetWeight=conversion["Request"]["MaxDimension"]-4,coefficients,values,kinetic,kineticCoefficients,formal={},back={},value,part,symbol,compiled,resultRules,normal,fieldMaps,identity,opWeight,lmax,targetSet},
+  coefficients,values,kinetic,kineticCoefficients,formal={},back={},value,part,symbol,compiled,resultRules,normal,fieldMaps,identity,targetSet},
+ If[Lookup[conversion,"ConversionMaxDimension",conversion["Request"]["MaxDimension"]]=!=conversion["Request"]["MaxDimension"],
+  Throw[fail["ConversionDimension","Rebuild this conversion at MaxDimension."],"FM2TheoryStage"]];
  coefficients=green["WilsonCoefficients"];
  If[Sort[First/@rules]=!=Sort[coefficients]||Length[rules]=!=Length[coefficients],Throw[fail["ConversionInputs","Supply exactly one matching value for every input Green coefficient."],"FM2TheoryStage"]];
  values=coefficients/.rules;
@@ -204,11 +205,9 @@ ApplyBasisConversion[conversion_Association,rules_List,targetCoefficients_:All]:
  kinetic=scalarKineticMatrix[green,green["Lagrangian"]];If[FailureQ[kinetic],Throw[kinetic,"FM2TheoryStage"]];
  kineticCoefficients=Select[coefficients,!FreeQ[kinetic,#]&];identity=StringTake[conversion["Identity"],12];
  Do[value=0;
-  opWeight=Max[0,-green["Parameters"][coefficients[[i]]]["Dimension"]];
-  lmax=scalarConversionLoopLimit[opWeight,targetWeight,loops];
-  Do[part=Coefficient[scalarLoopSeries[values[[i]],h,lmax],h,n];
+  Do[part=Coefficient[scalarLoopSeries[values[[i]],h,loops],h,n];
    If[TrueQ[part===0]||(n===0&&MemberQ[kineticCoefficients,coefficients[[i]]]),value+=h^n part,
-    symbol=Symbol["FeAmMatch2`Conversion"<>identity<>"`g"<>ToString[i]<>"L"<>ToString[n]];AppendTo[back,symbol->part];value+=h^n symbol],{n,0,lmax}];
+    symbol=Symbol["FeAmMatch2`Conversion"<>identity<>"`g"<>ToString[i]<>"L"<>ToString[n]];AppendTo[back,symbol->part];value+=h^n symbol],{n,0,loops}];
   AppendTo[formal,coefficients[[i]]->value],{i,Length[coefficients]}];
  compiled=applyBasisConversionExact[conversion,formal];If[FailureQ[compiled],Throw[compiled,"FM2TheoryStage"]];
  targetSet=If[targetCoefficients===All,physical["WilsonCoefficients"],targetCoefficients];
@@ -227,57 +226,46 @@ physicalWeightCut[expr_,spec_,light_List,dim_Integer]:=Module[
  {rho=Unique["matchingWeight"],weights,other,budget=spec["MaxDimension"]-dim,
   h=Lookup[spec,"LoopSymbol",modelSymbol["h"]],loops=spec["Loops"],value=expr},
  weights=Join[Association[(#->1)& /@ light],spec["ParameterWeights"]];
- If[Lookup[spec,"BasisConversionCounting","FixedUVLightMass"]==="EFTSoftMass",
-  other=KeyDrop[weights,light];
-  If[AnyTrue[Values[other],#>0&],
-   value=scaledPolynomialCut[value/.KeyValueMap[#1->rho^#2 #1&,other],rho,budget]];
-  AssociateTo[weights,h->2];budget+=2 loops];
+ other=KeyDrop[weights,light];
+ If[AnyTrue[Values[other],#>0&],
+  value=scaledPolynomialCut[value/.KeyValueMap[#1->rho^#2 #1&,other],rho,budget]];
+ AssociateTo[weights,h->2];budget+=2 loops;
  scaledPolynomialCut[value/.KeyValueMap[#1->rho^#2 #1&,weights],rho,budget]
 ];
 
 (* Export the symbolic map and the additional Green precision used by it. *)
-physicalCoefficientMap[physical_,basis_,greenRules_,workingRules_,task_,higherGreen_:None,higherPhysical_:None]:=Module[
- {h=modelSymbol["h"],loops,formal,placeholders,backMap,userCoeffs,userInputs={},higherInputs={},light,targetRules,usedPlaceholders,higherGreenMeta,higherPhysMeta},
+physicalCoefficientMap[physical_,basis_,greenRules_,workingRules_,task_]:=Module[
+ {h=modelSymbol["h"],loops,formal,placeholders,userInputs={},light,targetRules,usedPlaceholders},
  h=Lookup[task["Request"],"LoopSymbol",h];loops=task["Request"]["Loops"];
- userCoeffs=task["EFT"]["WilsonCoefficients"];
- targetRules=Select[physical["FormalCoefficientMap"],MemberQ[basis["WilsonCoefficients"],First[#]]&];
+ targetRules=physical["FormalCoefficientMap"];
  formal=physical["FormalGreenInputs"];placeholders=First/@physical["CoefficientSubstitutions"];
- backMap=Association[physical["CoefficientSubstitutions"]];
  usedPlaceholders=DeleteDuplicates[Cases[Last/@targetRules,s_Symbol/;MemberQ[placeholders,s],Infinity]];
  Do[
   Do[
    With[{part=Coefficient[Last[rule],h,n]},
-    If[MemberQ[usedPlaceholders,part],
-     If[MemberQ[userCoeffs,First[rule]],
-      AppendTo[userInputs,part->{First[rule],n}],
-      AppendTo[higherInputs,part->backMap[part]]]]],
+    If[MemberQ[usedPlaceholders,part],AppendTo[userInputs,part->{First[rule],n}]]],
    {n,0,loops}],
   {rule,formal}];
  light=Lookup[Select[task["UV"]["Fields"],#["Role"]==="light"&],"Mass",{}];
- higherGreenMeta=If[AssociationQ[higherGreen],
-  Map[KeyTake[#,{"Coefficient","Operator","Channel","DerivativeOrder","Dimension"}]&,Lookup[higherGreen,"AddedOperators",{}]],{}];
- higherPhysMeta=If[AssociationQ[higherPhysical],
-  Map[KeyTake[#,{"Coefficient","Operator","RawABCOperator","Dimension","Type"}]&,Lookup[higherPhysical,"AddedOperators",{}]],{}];
- With[{counting=Lookup[task["Request"],"BasisConversionCounting","FixedUVLightMass"]},
- <|"Schema"->If[counting==="EFTSoftMass","feammatch2.physical-coefficient-map.v2","feammatch2.physical-coefficient-map.v1"],
-   "BasisConversionCounting"->counting,
+ <|"Schema"->"feammatch2.physical-coefficient-map.v2",
+   "BasisConversionCounting"->"EFTSoftMass",
    "Rules"->targetRules,"LoopCoefficientInputs"->userInputs,
    "GreenPrecisionCorrections"->MapThread[First[#1]->Expand[Last[#2]-Last[#1]]&,{greenRules,workingRules}],
-   "HigherDimGreenInputs"->higherInputs,
-   "HigherDimGreenBasis"->higherGreenMeta,
-   "HigherDimPhysicalBasis"->higherPhysMeta,
-   "ConversionMaxDimension"->Lookup[physical,"ConversionMaxDimension",task["Request"]["MaxDimension"]],
+   "HigherDimGreenInputs"->{},"HigherDimGreenBasis"->{},"HigherDimPhysicalBasis"->{},
+   "ConversionMaxDimension"->task["Request"]["MaxDimension"],
    "LoopSymbol"->h,"Loops"->loops,"MaxDimension"->task["Request"]["MaxDimension"],
    "LightMasses"->light,"ParameterWeights"->task["Request"]["ParameterWeights"],
-   "PhysicalDimensions"->Association[Table[c->(4-basis["Parameters"][c]["Dimension"]),{c,basis["WilsonCoefficients"]}]]|>]
+   "PhysicalDimensions"->Association[Table[c->(4-basis["Parameters"][c]["Dimension"]),{c,basis["WilsonCoefficients"]}]]|>
 ];
 
 ReconstructPhysicalCoefficients[map_Association,green_List]:=Module[
- {working,inputs,higherInputs,allInputs,h,loops,dims,source,needed},
- If[!MemberQ[{{"feammatch2.physical-coefficient-map.v1","FixedUVLightMass"},
-              {"feammatch2.physical-coefficient-map.v2","EFTSoftMass"}},
-             {Lookup[map,"Schema",None],Lookup[map,"BasisConversionCounting","FixedUVLightMass"]}]||!MatchQ[green,{___Rule}],
-  Return[fail["CoefficientMap","Supply a physical coefficient map and its Green coefficient rules."]]];
+ {working,inputs,h,loops,dims,source,needed},
+ If[Lookup[map,"Schema",None]=!="feammatch2.physical-coefficient-map.v2"||
+    Lookup[map,"BasisConversionCounting",None]=!="EFTSoftMass"||
+    Lookup[map,"ConversionMaxDimension",None]=!=map["MaxDimension"]||
+    AnyTrue[{"HigherDimGreenInputs","HigherDimGreenBasis","HigherDimPhysicalBasis"},Lookup[map,#,{}]=!={}&]||
+    !MatchQ[green,{___Rule}],
+  Return[fail["CoefficientMap","Supply a v2 soft-mass map at MaxDimension and its Green rules. Regenerate older maps."]]];
  source=Association[green];needed=First/@map["GreenPrecisionCorrections"];
  If[Sort[Keys[source]]=!=Sort[needed]||Length[green]=!=Length[needed],
   Return[fail["CoefficientMap","Green coefficient symbols do not match the physical coefficient map."]]];
@@ -285,9 +273,7 @@ ReconstructPhysicalCoefficients[map_Association,green_List]:=Module[
  h=map["LoopSymbol"];loops=map["Loops"];
  inputs=Map[Function[rule,With[{sourceSpec=Last[rule]},
    First[rule]->Coefficient[Expand[working[sourceSpec[[1]]]],h,sourceSpec[[2]]]]],map["LoopCoefficientInputs"]];
- higherInputs=Lookup[map,"HigherDimGreenInputs",{}];
- allInputs=Join[inputs,higherInputs];
  dims=map["PhysicalDimensions"];
- Map[Function[rule,First[rule]->Factor[physicalWeightCut[scalarLoopSeries[Last[rule]/.allInputs,h,loops],
+ Map[Function[rule,First[rule]->Factor[physicalWeightCut[scalarLoopSeries[Last[rule]/.inputs,h,loops],
    map,map["LightMasses"],dims[First[rule]]]]],map["Rules"]]
 ];

@@ -1,6 +1,6 @@
 (* ABC4EFT is an actual basis provider, not a table of known scalar examples.
    Supports real scalar components with no open internal indices at arbitrary dimension. *)
-ClearAll[scalarExactParities,scalarTypeAllowed,translateABCHoldJet,translateABCScalar,queryABC4EFTTypes,ResolveHigherDimPhysicalBasis];
+ClearAll[scalarExactParities,scalarTypeAllowed,translateABCHoldJet,translateABCScalar,queryABC4EFTTypes];
 scalarExactParities[eft_]:=Catch[Module[{fields=eft["FieldSymbols"],action=eft["Lagrangian"],rules},
  Select[Rest[Subsets[fields]],Function[odd,rules=Join[Thread[odd->-odd],{ScalarJet[f_,ind_]/;MemberQ[odd,f]:>-ScalarJet[f,ind]}];
   Expand[SubstituteScalarFields[action,Thread[fields->(fields/.Thread[odd->-odd])],fields]-action]===0]]
@@ -89,41 +89,4 @@ ResolvePhysicalBasis[eft_Association,request_Association,directory_String,config
  physical=Join[physical,<|"Provider"-><|"Name"->"ABC4EFT","Directory"->ExpandFileName[abc],"InitSHA256"->IntegerString[FileHash[FileNameJoin[{abc,"Kernel","init.m"}],"SHA256"],16,64],"Queries"->evidence,"RawResult"->queried["RawResult"],"ExactSignParities"->parities,
  "Scope"->"Real scalar singlets; massless derivative types with <=3 legs vanish by momentum conservation and are excluded before querying. Non-discrete internal symmetries require an explicit component basis."|>|>];
  Put[physical,FileNameJoin[{out,"physical.wl"}]];physical
-],"FM2TheoryStage"];
-ResolveHigherDimPhysicalBasis[eft_Association,basePhysical_Association,request_Association,conversionDim_Integer,directory_String,config_Association]:=Catch[Module[
- {maxDim=Lookup[request,"MaxDimension",6],fields=basePhysical["FieldSymbols"],parities,types,queried,ops,parameters=basePhysical["Parameters"],
-  wc=basePhysical["WilsonCoefficients"],action=basePhysical["Lagrangian"],added={},index=0,identity,c,norm,terms,extended,dep,existingHigh},
- If[conversionDim<=maxDim,Throw[<|"ExtendedPhysical"->basePhysical,"AddedOperators"->{},"HigherCoefficients"->{},"Queries"->{}|>,"FM2TheoryStage"]];
- (* If an explicit user physical basis already declares operators above maxDim, preserve them as supplied. *)
- existingHigh=Select[basePhysical["Terms"],#["OperatorDimension"]>maxDim&&#["FieldDegree"]<=maxDim&&#["Coefficient"]=!=0&];
- If[Lookup[request,"PhysicalBasis",Automatic]=!=Automatic&&existingHigh=!={},
-  Throw[<|"ExtendedPhysical"->basePhysical,"AddedOperators"->{},"HigherCoefficients"->{},"Queries"->{},"Source"->"ExplicitPhysicalBasis"|>,"FM2TheoryStage"]];
- If[Length[fields]>4,Throw[fail["ABCCapability","Automatic higher-dimensional physical basis generation supports at most four real singlets."],"FM2TheoryStage"]];
- parities=scalarExactParities[eft];
- (* Only operators with field degree n <= maxDim and maxDim < n + d <= conversionDim
-    can contribute to physical-basis conversion of dimension <= maxDim operators. *)
- types=Flatten[Table[
-  Table[<|"Powers"->p,"Derivatives"->d,"Dimension"->n+d|>,
-   {p,Select[Tuples[Range[0,n],Length[fields]],Total[#]===n&&scalarTypeAllowed[#,fields,parities]&]}],
-  {n,4,maxDim},{d,2,conversionDim-n,2}],2];
- types=Select[types,#["Dimension"]>maxDim&&#["Dimension"]<=conversionDim&];
- queried=queryABC4EFTTypes[basePhysical,types,directory,"abc-higher-basis",config];
- If[FailureQ[queried],Throw[queried,"FM2TheoryStage"]];
- ops=queried["Operators"];
- identity=StringTake[theoryIdentity[{basePhysical["Identity"],conversionDim}],12];
- Do[
-  index++;c=Symbol["FeAmMatch2`HigherPhysical"<>identity<>"`H"<>ToString[index]];
-  terms=ExtractScalarTerms[Join[basePhysical,<|"Lagrangian"->row["Operator"]|>]];If[FailureQ[terms],Throw[terms,"FM2TheoryStage"]];
-  norm=Times@@(Factorial/@Values[Counts[First[terms]["Fields"]]]);
-  AppendTo[wc,c];AssociateTo[parameters,c-><|"Dimension"->4-row["Dimension"],"Value"->1/107|>];
-  action-=c row["Operator"]/norm;
-  AppendTo[added,<|"Coefficient"->c,"Operator"->(-row["Operator"]/norm),"RawABCOperator"->row["Operator"],"Dimension"->row["Dimension"],"Type"->row["Type"]|>],
-  {row,ops}];
- extended=If[added==={},basePhysical,
-  LoadEFTModel[Join[basePhysical,<|"Parameters"->parameters,"WilsonCoefficients"->wc,"Lagrangian"->action|>]]];
- If[FailureQ[extended],Throw[extended,"FM2TheoryStage"]];
- dep=CheckLinearDependence[extended];
- If[FailureQ[dep]||!TrueQ[dep["Independent"]],Throw[fail["HigherPhysicalBasisDependent","ABC4EFT higher-dimensional physical operators are linearly dependent."],"FM2TheoryStage"]];
- <|"ExtendedPhysical"->extended,"AddedOperators"->added,"HigherCoefficients"->Lookup[added,"Coefficient",{}],
-   "Queries"->queried["Queries"],"RawResult"->queried["RawResult"],"Source"->"ABC4EFT"|>
 ],"FM2TheoryStage"];

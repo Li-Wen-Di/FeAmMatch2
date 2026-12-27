@@ -10,7 +10,7 @@ For custom model specifications, the Wolfram API, parallel execution and checkpo
 
 - **End-to-end diagrammatic matching**: Supports off-shell matching at tree level ($L = 0$), one loop ($L = 1$), and two loops ($L = 2$) for target operator dimensions $d_{\max} \in \{4, 5, 6\}$.
 - **Two-loop counterterm and expansion consistency**: Off-shell UV matching retains one-light-particle-irreducible (1LPI) diagrams, while UV and EFT one-loop local counterterms are computed from one-particle-irreducible (1PI) diagrams. One-loop matching automatically retains higher low-energy expansion orders and $\mathcal{O}(\epsilon)$ terms to guarantee exact UV pole cancellation among the two-loop UV all-hard bare amplitude, UV one-loop counterterm insertions, and EFT one-loop counterterm responses.
-- **Physical basis conversion**: Canonically normalizes the kinetic term and applies local field redefinitions. The examples count the EFT mass as soft and convert through $d_{\max}$. The original fixed-UV-mass prescription converts through $d_{\max}+2L$ for $L$ loops.
+- **Physical basis conversion**: Canonically normalizes the kinetic term and applies local field redefinitions. The conversion counts the matched EFT mass as soft and stops at $d_{\max}$ at every loop order.
 - **Scope**: Real scalar UV theories with a single heavy mass threshold and corresponding real scalar EFTs (canonical, diagonal UV free action stationary at the origin; nonderivative renormalizable potential; nonzero reference light masses for two-loop local pole probes).
 
 ### Workflow
@@ -99,9 +99,9 @@ $$\mathcal{L}_{\mathrm{EFT}}^{\mathrm{Green}} = \frac{1}{2} Z_G (\partial_\mu \p
 
 The corresponding program symbols are `ZG, mG2, C4G, C6G, CDG, CBoxG` (with $1/M^2$ absorbed into the dimension-six coefficients, giving mass dimension $-2$), and the EFT light-field reference propagator mass is denoted `mG`.
 
-Both requests set `"BasisConversionCounting": "EFTSoftMass"`. The hard expansion still uses $m_L$. Only the conversion counts the matched EFT mass as soft. Results remain in UV parameters, including the extra one-loop powers of $m_L^2/M^2$ needed at two loops. To reproduce the original fixed-UV-mass results, omit this key or set it to `"FixedUVLightMass"`. See [the counting rules](docs/REFERENCE.md#basis-conversion-counting).
+The hard expansion uses the UV light mass $m_L$. The physical basis conversion counts the EFT mass as soft. Results remain in UV parameters, including the extra one-loop powers of $m_L^2/M^2$ needed at two loops. Both examples use this prescription without a counting option. See [the counting rules](docs/REFERENCE.md#basis-conversion-counting).
 
-| Example | UV interactions | Other request settings |
+| Example | UV interactions | Request settings |
 |---|---|---|
 | `example1` | $-\frac{\lambda_0}{4!}\phi^4 - \frac{\lambda_2}{4}H^2\phi^2 - \frac{\lambda_1}{2}H\phi^2 - \frac{\kappa_H}{3!}H^3 - \frac{\lambda_H}{4!}H^4$ | `Loops: 2`, `MaxDimension: 6`, `Tadpole: "MSbar"` |
 | `example2` | Sets $\lambda_1 = 0$, cancels heavy-field tadpoles, and assigns soft power-counting weight 1 to $\kappa_H$ | `Loops: 2`, `MaxDimension: 6`, `Tadpole: "heavy_tadpole_free"`, `ParameterWeights: {"kappaH": 1}` |
@@ -114,7 +114,7 @@ Both requests set `"BasisConversionCounting": "EFTSoftMass"`. The hard expansion
 |---|---|
 | `green/coefficients.wl` | Green-basis Wilson coefficient rules to substitute into the Lagrangian in `input/EFTGreen.fr` |
 | `physical/basis.wl` | Physical-basis Lagrangian, operator normalizations, and symbol metadata |
-| `physical/coefficient-map.wl` | Explicit Green-to-physical conversion rules (including supplemental higher-order and higher-dimensional terms needed before truncation) |
+| `physical/coefficient-map.wl` | Explicit Green-to-physical conversion rules (including additional light-mass terms needed before truncation) |
 | `physical/coefficients.wl` | Final physical-basis Wilson coefficients (`C1, C2, C3, ...`) |
 | `run-report.json` | Run status, model and toolchain fingerprints, stage timings, checks, and file index |
 
@@ -133,7 +133,7 @@ matchedLagrangian = basis["Lagrangian"] /. physical;
 ```
 
 - Published `.wl` files use clean symbols directly (`M`, `mL`, `lambda0`, ..., `C1`, `C2`, `C3`, `h`, `mu`, `Clausen2`).
-- Higher-dimensional and pre-truncation Green-basis inputs required by the field redefinition are stored in `physical/coefficient-map.wl`. `ReconstructPhysicalCoefficients` combines those terms with `green/coefficients.wl` and truncates at the target order without regenerating Feynman diagrams.
+- Additional Green-basis terms required before the final truncation are stored in `physical/coefficient-map.wl`. `ReconstructPhysicalCoefficients` combines those terms with `green/coefficients.wl` and truncates at the target order without regenerating Feynman diagrams.
 
 ---
 
