@@ -10,7 +10,7 @@ For custom model specifications, the Wolfram API, parallel execution and checkpo
 
 - **End-to-end diagrammatic matching**: Supports off-shell matching at tree level ($L = 0$), one loop ($L = 1$), and two loops ($L = 2$) for target operator dimensions $d_{\max} \in \{4, 5, 6\}$.
 - **Two-loop counterterm and expansion consistency**: Off-shell UV matching retains one-light-particle-irreducible (1LPI) diagrams, while UV and EFT one-loop local counterterms are computed from one-particle-irreducible (1PI) diagrams. One-loop matching automatically retains higher low-energy expansion orders and $\mathcal{O}(\epsilon)$ terms to guarantee exact UV pole cancellation among the two-loop UV all-hard bare amplitude, UV one-loop counterterm insertions, and EFT one-loop counterterm responses.
-- **Automated higher-order basis conversion**: Performs kinetic-term canonical normalization and iterative local field redefinitions through conversion dimension $d_{\mathrm{conv}} = d_{\max} + 2L$ (with field multiplicity $n \le d_{\max}$). Tree-level higher-dimensional Green operators are extracted automatically from the classical heavy-field equations of motion (EOM); one-loop higher-dimensional Green operators required at two loops are projected from the already-computed one-loop hard amplitudes; and higher-dimensional physical-basis operators are generated automatically with **ABC4EFT** unless an explicit physical basis is supplied.
+- **Physical basis conversion**: Canonically normalizes the kinetic term and applies local field redefinitions. The examples count the EFT mass as soft and convert through $d_{\max}$. The original fixed-UV-mass prescription converts through $d_{\max}+2L$ for $L$ loops.
 - **Scope**: Real scalar UV theories with a single heavy mass threshold and corresponding real scalar EFTs (canonical, diagonal UV free action stationary at the origin; nonderivative renormalizable potential; nonzero reference light masses for two-loop local pole probes).
 
 ### Workflow
@@ -22,7 +22,7 @@ UV.fr / EFTGreen.fr / request.json
         ▼  QGRAF + FeAmGen 1.1.5 (off-shell 1LPI / 1PI diagrams and amplitudes)
         ▼  FORM + OPITeR + sunsetIBP.h (hard expansion, tensor/vacuum reduction, Laurent expansion)
         ▼  Tree / one-loop / two-loop matching (including UV & EFT counterterm responses and O(ε) terms)
-        ▼  Green-to-physical conversion (heavy EOM + one-loop projection + ABC4EFT, through d_max + 2L)
+        ▼  Green-to-physical conversion (canonical normalization and field redefinitions)
         │
         ▼
 output/{green,physical}/*.wl & run-report.json
@@ -99,7 +99,9 @@ $$\mathcal{L}_{\mathrm{EFT}}^{\mathrm{Green}} = \frac{1}{2} Z_G (\partial_\mu \p
 
 The corresponding program symbols are `ZG, mG2, C4G, C6G, CDG, CBoxG` (with $1/M^2$ absorbed into the dimension-six coefficients, giving mass dimension $-2$), and the EFT light-field reference propagator mass is denoted `mG`.
 
-| Example | UV interactions | Request (`request.json`) |
+Both requests set `"BasisConversionCounting": "EFTSoftMass"`. The hard expansion still uses $m_L$. Only the conversion counts the matched EFT mass as soft. Results remain in UV parameters, including the extra one-loop powers of $m_L^2/M^2$ needed at two loops. To reproduce the original fixed-UV-mass results, omit this key or set it to `"FixedUVLightMass"`. See [the counting rules](docs/REFERENCE.md#basis-conversion-counting).
+
+| Example | UV interactions | Other request settings |
 |---|---|---|
 | `example1` | $-\frac{\lambda_0}{4!}\phi^4 - \frac{\lambda_2}{4}H^2\phi^2 - \frac{\lambda_1}{2}H\phi^2 - \frac{\kappa_H}{3!}H^3 - \frac{\lambda_H}{4!}H^4$ | `Loops: 2`, `MaxDimension: 6`, `Tadpole: "MSbar"` |
 | `example2` | Sets $\lambda_1 = 0$, cancels heavy-field tadpoles, and assigns soft power-counting weight 1 to $\kappa_H$ | `Loops: 2`, `MaxDimension: 6`, `Tadpole: "heavy_tadpole_free"`, `ParameterWeights: {"kappaH": 1}` |

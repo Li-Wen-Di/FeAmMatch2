@@ -114,7 +114,9 @@ LoadUVModel[input_]:=theoryInput[input,"UV"];
 LoadEFTModel[input_]:=theoryInput[input,"EFT"];
 
 CreateMatchingTask[uvInput_,eftInput_,request_Association:<||>]:=Catch[Module[{uv,eft,uvLight,eftLight,mapping,byName,loops,dimension,parameterWeights,heavy,potential,heavyMasses,lightMasses},
- If[Complement[Keys[request],{"Loops","MaxDimension","PhysicalBasis","Scheme","Tadpole","Vacuum","ParameterWeights","LightFieldMap","PhysicalFieldMap","LoopSymbol"}]=!={},Throw[fail["RequestKeys","Unknown matching request field. Use the single current action-input workflow."],"FM2TheoryStage"]];
+ If[Complement[Keys[request],{"Loops","MaxDimension","PhysicalBasis","Scheme","Tadpole","Vacuum","ParameterWeights","LightFieldMap","PhysicalFieldMap","LoopSymbol","BasisConversionCounting"}]=!={},Throw[fail["RequestKeys","Unknown matching request field. Use the single current action-input workflow."],"FM2TheoryStage"]];
+ If[!MemberQ[{"FixedUVLightMass","EFTSoftMass"},Lookup[request,"BasisConversionCounting","FixedUVLightMass"]],
+  Throw[fail["BasisConversionCounting","Choose FixedUVLightMass or EFTSoftMass for the physical basis conversion."],"FM2TheoryStage"]];
  uv=If[AssociationQ[uvInput]&&Lookup[uvInput,"Kind",""]==="UV",uvInput,LoadUVModel[uvInput]];
  If[FailureQ[uv],Throw[uv,"FM2TheoryStage"]];eft=If[AssociationQ[eftInput]&&Lookup[eftInput,"Kind",""]==="EFT",eftInput,LoadEFTModel[eftInput]];If[FailureQ[eft],Throw[eft,"FM2TheoryStage"]];
  loops=Lookup[request,"Loops",2];dimension=Lookup[request,"MaxDimension",6];

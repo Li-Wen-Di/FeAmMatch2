@@ -26,15 +26,18 @@ buildCleanExportRules[exprs_List,task_Association,basis_Association]:=Catch[Modu
   {s,allSyms}];
  rules
 ],"FM2TheoryStage"];
-truncateTheoryCoefficientRules[theory_,rules_,task_]:=Catch[Module[{terms,dimensions,value,output={}},
+truncateTheoryCoefficientRules[theory_,rules_,task_,physical_:False]:=Catch[Module[{terms,dimensions,value,output={},light},
+ light=Lookup[Select[task["UV"]["Fields"],#["Role"]==="light"&],"Mass",{}];
  Do[terms=ExtractScalarTerms[Join[theory,<|"Lagrangian"->D[theory["Lagrangian"],First[rule]]|>]];
   If[FailureQ[terms],Throw[terms,"FM2TheoryStage"]];dimensions=DeleteDuplicates[Lookup[Select[terms,#["Coefficient"]=!=0&],"OperatorDimension"]];
   If[Length[dimensions]=!=1,Throw[fail["CoefficientWeight","A coefficient must multiply operators with a unique local dimension."],"FM2TheoryStage"]];
-  value=matchingWeightTruncate[Last[rule],task,{},First[dimensions]];AppendTo[output,First[rule]->Factor[value]],{rule,rules}];output
+  value=If[physical,physicalWeightCut[Last[rule],task["Request"],light,First[dimensions]],
+    matchingWeightTruncate[Last[rule],task,{},First[dimensions]]];
+  AppendTo[output,First[rule]->Factor[value]],{rule,rules}];output
 ],"FM2TheoryStage"];
 runTheoryMatching[task_,directory_,configuration_]:=Catch[Module[
  {out=ExpandFileName[directory],config,request=task["Request"],eft=task["EFT"],plan,basis,higherPhysical,higherGreen,conversionDim,conversionRequest,conversion,green,physical,h,loops,rules,conversionRules,extendedConversionRules,targetPhysicalRules,physicalRules,one,two,finite,status,preflight,sourceSnapshot,externalSnapshot,map,roundTrip,oneLoopResiduals=<||>},
- If[Complement[Keys[request],{"Loops","MaxDimension","PhysicalBasis","Scheme","Tadpole","Vacuum","ParameterWeights","LightFieldMap","PhysicalFieldMap","LoopSymbol"}]=!={},Throw[fail["RequestKeys","Recreate this task with the current CreateMatchingTask API."],"FM2TheoryStage"]];
+ If[Complement[Keys[request],{"Loops","MaxDimension","PhysicalBasis","Scheme","Tadpole","Vacuum","ParameterWeights","LightFieldMap","PhysicalFieldMap","LoopSymbol","BasisConversionCounting"}]=!={},Throw[fail["RequestKeys","Recreate this task with the current CreateMatchingTask API."],"FM2TheoryStage"]];
  If[!DirectoryQ[out],CreateDirectory[out,CreateIntermediateDirectories->True]];
  status=<|"Schema"->"feammatch2.run-status.v2","Status"->"running","TaskIdentity"->task["Identity"],"Loops"->request["Loops"],"MatchingMethod"->"UVHardMSbar","LocalPoleBackend"->"FeAmGen1PIFORM"|>;
  AssociateTo[$runDetails,"Matching"->status];
@@ -50,7 +53,7 @@ runTheoryMatching[task_,directory_,configuration_]:=Catch[Module[
   "ProductionSources"->sourceSnapshot,"ExternalSources"->externalSnapshot,"TaskIdentity"->task["Identity"]|>];
  plan=timedStage["PlanMatching",PlanMatching[task]];If[FailureQ[plan],Throw[plan,"FM2TheoryStage"]];
  loops=request["Loops"];h=Lookup[request,"LoopSymbol",modelSymbol["h"]];
- conversionDim=request["MaxDimension"]+2 loops;
+ conversionDim=request["MaxDimension"]+If[Lookup[request,"BasisConversionCounting","FixedUVLightMass"]==="EFTSoftMass",0,2 loops];
  basis=timedStage["ResolvePhysicalBasis",ResolvePhysicalBasis[eft,request,FileNameJoin[{out,"basis"}],config]];If[FailureQ[basis],Throw[basis,"FM2TheoryStage"]];
  higherPhysical=timedStage["ResolveHigherDimPhysicalBasis",ResolveHigherDimPhysicalBasis[eft,basis,request,conversionDim,FileNameJoin[{out,"basis"}],config]];If[FailureQ[higherPhysical],Throw[higherPhysical,"FM2TheoryStage"]];
  green=timedStage["TreeMatching",diagramTreeMatching[task,out<>"/tree",config]];If[FailureQ[green],Throw[green,"FM2TheoryStage"]];
@@ -74,7 +77,7 @@ runTheoryMatching[task_,directory_,configuration_]:=Catch[Module[
  extendedConversionRules=Join[conversionRules,higherGreen["HigherRules"]];
  physical=timedStage["ApplyBasisConversion",ApplyBasisConversion[conversion,extendedConversionRules,basis["WilsonCoefficients"]]];If[FailureQ[physical],Throw[physical,"FM2TheoryStage"]];
  targetPhysicalRules=Select[physical["Rules"],MemberQ[basis["WilsonCoefficients"],First[#]]&];
- physicalRules=truncateTheoryCoefficientRules[basis,targetPhysicalRules,task];
+ physicalRules=truncateTheoryCoefficientRules[basis,targetPhysicalRules,task,True];
  If[FailureQ[physicalRules],Throw[physicalRules,"FM2TheoryStage"]];
  physical=Join[physical,<|"ConversionMaxDimension"->conversionDim,"HigherDimPhysicalRules"->Select[physical["Rules"],!MemberQ[basis["WilsonCoefficients"],First[#]]&]|>];
  map=physicalCoefficientMap[physical,basis,rules,conversionRules,task,higherGreen,higherPhysical];
@@ -109,7 +112,8 @@ runTheoryMatching[task_,directory_,configuration_]:=Catch[Module[
   "Coverage"-><|"GreenRank"->plan["Response"]["Rank"],"CoefficientCount"->Length[eft["WilsonCoefficients"]],"GeneratedChannelCount"->Length[plan["Response"]["Channels"]],"AllGeneratedMomentumRowsChecked"->True,"FullGreenBasisCompletenessProven"->False|>,
   "ExternalEFTGraphGeneration"->(loops>0),
   "OverallTwoLoopPoleAudit"->"Inferred matching-trajectory counterterms; pole removal itself is not independent validation",
-  "Scope"->"Real scalar components, canonical diagonal UV free action, nonderivative renormalizable UV potential, dimensions through six and one heavy threshold. Full-action physical conversion through MaxDimension+2*Loops for n<=MaxDimension using tree heavy-EOM, one-loop higher-order Green projections and ABC4EFT higher-dimensional physical bases. Passing generated channels is not a full Green-basis completeness proof."|>];
+  "BasisConversionCounting"->map["BasisConversionCounting"],
+  "Scope"->"Real scalar components, canonical diagonal UV free action, nonderivative renormalizable UV potential, dimensions through six and one heavy threshold. Passing generated channels is not a full Green-basis completeness proof."|>];
  status=Join[status,<|"CoefficientMap"->"passed",
   "OneLoopPoleCheck"->If[loops>0,If[AllTrue[one["PoleResiduals"],TrueQ[#===0]&],"passed","failed"],"not_applicable"],
   "TwoLoopPoleCheck"->If[loops===2,If[AllTrue[two["PoleResiduals"],TrueQ[#===0]&],"passed","failed"],"not_applicable"]|>];

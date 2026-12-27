@@ -53,7 +53,7 @@ If[!FailureQ[check],
 
 The Wolfram interface accepts tool paths as an association or through environment
 variables. Request keys include `Loops` (0, 1 or 2), `MaxDimension` (4, 5 or 6),
-`PhysicalBasis`, `Scheme`, `Tadpole`, `Vacuum`, `ParameterWeights`,
+`PhysicalBasis`, `BasisConversionCounting`, `Scheme`, `Tadpole`, `Vacuum`, `ParameterWeights`,
 `LightFieldMap`, `PhysicalFieldMap` and `LoopSymbol`. The field maps identify
 corresponding fields when basis files use different names. Supply a target EFT
 action through `PhysicalBasis` to control the physical operator definitions.
@@ -77,8 +77,39 @@ At two loops the matching combines the two-loop UV all-hard amplitude, the
 UV one-loop counterterm insertion and the EFT one-loop counterterm direction.
 The one-loop terms through order epsilon contribute through products with poles.
 The overall EFT two-loop counterterms are inferred along the matching trajectory.
-The final conversion normalizes kinetic terms and applies iterative local field
-redefinitions through conversion dimension `MaxDimension + 2 * Loops` for
+
+## Basis conversion counting
+
+`BasisConversionCounting` controls the final field redefinition and the precision
+of the physical coefficients in UV parameters. Both modes normalize the kinetic
+term and use the UV light mass in the hard expansion. Both retain the same
+Green matching and two-loop counterterm calculation, including the auxiliary
+dimension-eight terms and double dimension-six insertions for a dimension-six
+target. The choice of tadpole prescription is separate.
+
+**EFTSoftMass** (both examples) assumes the matched EFT mass squared stays
+of order $p^2$ after threshold corrections. This can require tuning the UV
+light mass. The conversion stops at `MaxDimension`. For the two-scalar examples,
+operators of dimensions eight and ten do not enter the field redefinition.
+The mass in this counting is a Lagrangian parameter, not the pole mass.
+
+The output still uses UV parameters. Each remaining loop order can replace
+one factor of $m_L^2$ by a threshold of order $h M^2$. At loop order $j$,
+the soft weight of a coefficient multiplying a dimension-$d$ operator can
+therefore reach `MaxDimension - d + 2 (Loops - j)`. Only UV light masses
+benefit from this allowance. Other weighted parameters together must still
+satisfy `MaxDimension - d`. For the examples, the upper bounds on powers
+of $m_L^2/M^2$ in the physical coefficients are
+
+| Coefficient | One loop | Two loops |
+|---|---:|---:|
+| `C1` (mass squared) | 3 | 2 |
+| `C2` (quartic) | 2 | 1 |
+| `C3` (sextic, including the inverse heavy mass squared) | 1 | 0 |
+
+**FixedUVLightMass** (default when omitted) holds the UV light mass fixed
+in the loop expansion. Heavy thresholds can promote higher-dimensional terms.
+The conversion proceeds through `MaxDimension + 2 * Loops` for
 operators with field multiplicity `n <= MaxDimension`. Tree-level higher-dimensional
 Green operators are extracted automatically from the classical heavy-field EOM,
 one-loop higher-dimensional Green operators (at two loops) are projected from the
@@ -111,7 +142,12 @@ physical = ReconstructPhysicalCoefficients[map, green];
 
 Some conversions use extra terms from the Green action before the final
 power-counting truncation. The map includes these terms explicitly and keeps the
-published Green rules at the requested order. The report records wall-clock
+published Green rules at the requested order. In particular, the soft-mass
+examples use `GreenPrecisionCorrections` even though `HigherDimGreenInputs`
+is empty. Use the map and Green rules from the same run. The current reader
+accepts legacy v1 maps as fixed-UV-mass maps. Soft-mass maps use v2 so older
+readers cannot silently apply a fixed cutoff. The run report records
+`Matching.BasisConversionCounting`, `Matching.ConversionMaxDimension`, wall-clock
 time and stage events. Nested events can overlap.
 
 ## Parallel runs and recovery

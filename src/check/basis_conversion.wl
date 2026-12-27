@@ -13,6 +13,36 @@ check["full_action_two_loop_conversion",AssociationQ[result]];
 expected=Normal[Series[{am+am^2 ac,al-am ab+4am al ac,av-5al ab+10al^2 ac},{h,0,2}]];
 check["independent_analytic_field_map",AssociationQ[result]&&And@@Thread[Factor/@(({pm,pl,pc}/.result["Rules"])-expected)==0]];
 check["all_local_responses_reconstructed",AssociationQ[result]&&result["Residuals"]==={}];
+
+(* The UV mass expansion can be deeper at lower loop orders. Exercise both
+   cutoffs with a nondefault loop symbol and a separately weighted coupling. *)
+spec=<|"LoopSymbol"->ell,"Loops"->2,"MaxDimension"->6,"ParameterWeights"-><|kap->1|>|>;
+soft=Append[spec,"BasisConversionCounting"->"EFTSoftMass"];
+probe=Sum[ell^j ml^(2 k),{j,0,2},{k,0,5}];
+Do[
+ check["soft_precision_dim"<>ToString[dim],
+  Expand[FeAmMatch2`Private`physicalWeightCut[probe,soft,{ml},dim]-
+   Sum[ell^j ml^(2 k),{j,0,2},{k,0,3-dim/2+2-j}]]===0];
+ check["fixed_precision_dim"<>ToString[dim],
+  Expand[FeAmMatch2`Private`physicalWeightCut[probe,spec,{ml},dim]-
+   Sum[ell^j ml^(2 k),{j,0,2},{k,0,3-dim/2}]]===0];
+ (* Substitute the inverse mass relation only in the test. Check the
+    requested soft orders against the untruncated polynomial directly. *)
+ rem=probe-FeAmMatch2`Private`physicalWeightCut[probe,soft,{ml},dim];
+ rem=Expand[rem/.ml->Sqrt[y-ell a0-ell^2 a1]];
+ check["inverse_mass_shift_dim"<>ToString[dim],
+  And@@Flatten[Table[Coefficient[Coefficient[rem,ell,j],y,k]===0,{j,0,2},{k,0,3-dim/2}]]],
+ {dim,{2,4,6}}];
+check["threshold_only_promotes_mass_squares",
+ Expand[FeAmMatch2`Private`physicalWeightCut[ell (kap^4+ml^2 kap^2+ml^4 kap^2),soft,{ml},4]-ell ml^2 kap^2]===0];
+check["soft_one_loop_final_order",FeAmMatch2`Private`physicalWeightCut[ell ml^2,Join[soft,<|"Loops"->1|>],{ml},6]===0];
+legacy=Join[spec,<|"Schema"->"feammatch2.physical-coefficient-map.v1","LightMasses"->{ml},
+ "GreenPrecisionCorrections"->{gc->ell ml^2},"LoopCoefficientInputs"->{g1->{gc,1}},
+ "PhysicalDimensions"-><|pc->6|>,"Rules"->{pc->ell g1}|>];
+softMap=Join[legacy,<|"Schema"->"feammatch2.physical-coefficient-map.v2","BasisConversionCounting"->"EFTSoftMass"|>];
+check["legacy_map_fixed_cut",ReconstructPhysicalCoefficients[legacy,{gc->ell}]==={pc->ell}];
+check["soft_map_restores_precision",Expand[(pc/.ReconstructPhysicalCoefficients[softMap,{gc->ell}])-ell (1+ml^2)]===0];
+check["missing_soft_mode_rejected",FailureQ[ReconstructPhysicalCoefficients[KeyDrop[softMap,"BasisConversionCounting"],{gc->ell}]]];
 ibpAction=With[{field=f},eft["Lagrangian"]/.HoldPattern[field^3 ScalarJet[field,{a_,a_}]]:>-3field^2 ScalarJet[field,{a}]^2];
 ibp=LoadEFTModel[Join[eft,<|"Lagrangian"->ibpAction|>]];
 ibpResult=ApplyBasisConversion[DeriveBasisConversion[ibp,physical,<|"Loops"->2,"LoopSymbol"->h|>],rules];
