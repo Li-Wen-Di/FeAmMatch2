@@ -16,7 +16,8 @@ SubstituteScalarFields::usage="SubstituteScalarFields[action,fieldRules,fields,d
 MatchTheoryTree::usage="MatchTheoryTree[task] eliminates canonical massive scalar fields and solves the supplied Green responses without a process-specific projection.";
 DeriveBasisConversion::usage="DeriveBasisConversion[green,physical,request] builds the scalar local-field-redefinition problem; it does not read user reduction rules.";
 ApplyBasisConversion::usage="ApplyBasisConversion[conversion,coefficientRules] solves the weighted full-action field transformation and returns the physical action and coefficients.";
-ReconstructPhysicalCoefficients::usage="ReconstructPhysicalCoefficients[map,greenRules] applies an exported physical coefficient map to the Green coefficients.";
+GreenRulesForConversion::usage="GreenRulesForConversion[map,greenRules,expectedTask:Automatic] verifies the v3 map and target-order Green rules and returns the finite Green rules at the precision used for basis conversion.";
+ReconstructPhysicalCoefficients::usage="ReconstructPhysicalCoefficients[map,greenRules,expectedTask:Automatic] verifies a v3 map, the supplied Green rules and optionally the task identity before conversion.";
 CanonicalizeFields::usage="CanonicalizeFields[theory,action,h,loops] derives the kinetic matrix and its inverse square root through the requested loop order.";
 ResolvePhysicalBasis::usage="ResolvePhysicalBasis[eft,request,directory,config] resolves an explicit physical action or runs ABC4EFT in an isolated kernel for real scalar singlets.";
 IntegrateTheoryTask::usage="IntegrateTheoryTask[theory,export,generation,task,config] integrates actual off-shell scalar amplitudes with all independent external momenta preserved.";
@@ -127,6 +128,35 @@ prepareSunsetReduction[idx_List,masses_List,config_Association]:=Module[
 
 ReduceSunset[idx_List,masses_List,config_Association]:=runVacuumReduction[prepareSunsetReduction[idx,masses,config]];
 
+(* In a vacuum tensor the projection depends on the loop labels of the
+   contracted indices, independently of the external vectors and scalar
+   prefactor. Use distinct dummy vectors even for repeated external legs.
+   RunFORMTask verifies the reusable OPITeR jobs across amplitudes. *)
+projectTensorRows[rows_,pairs_,config_]:=Catch[Module[
+ {templates=<||>,dummy=Table[Unique["projectorLeg"],4],terms,slots,key,legs,n,projected,rank=0,jobs={}},
+ terms=Table[
+  (* Order by multiplicity, moving each contracted leg with its loop.
+     Only loops carrying open indices enter the projector. Scalar products
+     involving the other loop remain untouched in the prefactor. *)
+  slots=Flatten[MapThread[ConstantArray,{pairs,First[row]}],1];
+  slots=Flatten[Reverse[SortBy[GatherBy[slots,First],Length]],1];
+  n=Length[slots];rank=Max[rank,n];
+  Which[n===0,Last[row],
+   OddQ[n],0, (* simultaneous reversal of all loop momenta *)
+   True,
+   key=First/@slots;legs=Take[dummy,n];
+   If[!KeyExistsQ[templates,key],
+    projected=Block[{$useTensorTemplates=False},
+     ReduceVacuumTensor[Times@@MapThread[SP,{key,legs}],DeleteDuplicates[key],legs,config]];
+    If[FailureQ[projected],Throw[projected,"FM2Projector"]];
+    AppendTo[jobs,projected["Job"]];
+    AssociateTo[templates,key->projected["Expression"]]];
+   Last[row] (templates[key]/.Thread[legs->(Last/@slots)])],
+  {row,rows}];
+ <|"Expression"->Expand[Total[terms]/.SP[a_,b_]:>SP@@Sort[{a,b}]],
+   "Stage"->"exact_D_vacuum_tensor_reduced","Rank"->rank,"Jobs"->jobs,"PhysicalCoefficients"->Null|>
+],"FM2Projector"];
+
 ReduceVacuumTensor[polynomial_,loops_List,external_List,config_Association]:=Module[
  {opiter,all,symbols,rules,back,parts,mixedSPs,mixedPairs,coeffRules,slots,powers,rem,n,rank=0,strings={},str,source,cfg,job,expr,retainAssets,incDir},
  If[Length[loops]<1||Length[loops]>2||Length[DeleteDuplicates[Join[loops,external]]]!=Length[Join[loops,external]],Return[fail["Momenta","Declare one or two distinct loop momenta and disjoint external momenta."]]];
@@ -143,11 +173,14 @@ ReduceVacuumTensor[polynomial_,loops_List,external_List,config_Association]:=Mod
  If[!AllTrue[mixedPairs,MemberQ[external,#[[2]]]&],Return[fail["TensorMomentum","Undeclared external momentum."]]];
  opiter=Lookup[DefaultToolchain[config],"OPITeRDirectory",Missing[]];
  If[!StringQ[opiter]||!FileExistsQ[FileNameJoin[{opiter,"opiter.frm"}]],Return[fail["OPITeR","Declare a directory containing opiter.frm."]]];
+ coeffRules=CoefficientRules[polynomial,mixedSPs];
+ If[TrueQ[$useTensorTemplates]&&TrueQ[Lookup[config,"ReuseFORMTasks",True]]&&
+    AllTrue[coeffRules,Total[First[#]]<=4&],
+  Return[projectTensorRows[coeffRules,mixedPairs,config]]];
  symbols=DeleteDuplicates[Cases[{polynomial,all},x_Symbol/;x=!=D,Infinity]];
  rules=Join[MapIndexed[#1->Symbol["fmV"<>ToString[First[#2]]]&,all],
     MapIndexed[#1->Symbol["fmC"<>ToString[First[#2]]]&,Complement[symbols,all,{SP}]]];
  back=rules/.Rule[x_,y_]:>Rule[Symbol["FeAmMatch2`FORM`"<>SymbolName[y]],x];
- coeffRules=CoefficientRules[polynomial,mixedSPs];
  Do[
   {powers,rem}={First[row],Last[row]};
   If[TrueQ[rem===0],Continue[]];
@@ -184,10 +217,12 @@ Get[FileNameJoin[{DirectoryName[$packageFile],"Toolchain.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"ExternalProcess.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"Artifacts.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"ChannelAlgebra.wl"}]];
+Get[FileNameJoin[{DirectoryName[$packageFile],"IntermediateCache.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"Generation.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"TheoryInput.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"OperatorResponse.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"TheoryExport.wl"}]];
+Get[FileNameJoin[{DirectoryName[$packageFile],"SoftInteractions.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"MatchingPlanner.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"ScalarJetAlgebra.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"BasisConversion.wl"}]];
@@ -199,6 +234,7 @@ Get[FileNameJoin[{DirectoryName[$packageFile],"TheoryRunner.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"AuxiliaryGreen.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"InsertionTheory.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"TheoryRenormalization.wl"}]];
+Get[FileNameJoin[{DirectoryName[$packageFile],"PoleConsistency.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"HardMSbar.wl"}]];
 Get[FileNameJoin[{DirectoryName[$packageFile],"Provenance.wl"}]];
 End[];

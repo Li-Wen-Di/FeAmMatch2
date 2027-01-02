@@ -9,7 +9,7 @@ For custom model specifications, the Wolfram API, parallel execution and checkpo
 ## Features and Scope
 
 - **End-to-end diagrammatic matching**: Supports off-shell matching at tree level ($L = 0$), one loop ($L = 1$), and two loops ($L = 2$) for target operator dimensions $d_{\max} \in \{4, 5, 6\}$.
-- **Two-loop counterterm and expansion consistency**: Off-shell UV matching retains one-light-particle-irreducible (1LPI) diagrams, while UV and EFT one-loop local counterterms are computed from one-particle-irreducible (1PI) diagrams. One-loop matching automatically retains higher low-energy expansion orders and $\mathcal{O}(\epsilon)$ terms to guarantee exact UV pole cancellation among the two-loop UV all-hard bare amplitude, UV one-loop counterterm insertions, and EFT one-loop counterterm responses.
+- **Two-loop counterterm checks**: Off-shell UV matching retains one-light-particle-irreducible (1LPI) diagrams. The UV and EFT one-loop local counterterms come from one-particle-irreducible (1PI) diagrams. One-loop matching retains the higher low-energy orders and $\mathcal{O}(\epsilon)$ terms needed at two loops. Before extracting the finite part, the package checks logarithmic pole cancellation and projects the remaining poles onto the local Green basis. It infers the overall EFT counterterms along the matching trajectory.
 - **Physical basis conversion**: Canonically normalizes the kinetic term and applies local field redefinitions. The conversion counts the matched EFT mass as soft and stops at $d_{\max}$ at every loop order.
 - **Scope**: Real scalar UV theories with a single heavy mass threshold and corresponding real scalar EFTs (canonical, diagonal UV free action stationary at the origin; nonderivative renormalizable potential; nonzero reference light masses for two-loop local pole probes).
 
@@ -83,6 +83,23 @@ bash example/example1/run.sh
 bash example/example2/run.sh
 ```
 
+The bundled configuration uses two persistent Julia workers and one FORM worker.
+Julia workers claim the next graph task as soon as they finish the previous
+one, even during a long FORM integration. The solver checks completed batches
+before integration and sums results in the original task order.
+The run report records the [expansion orders](docs/REFERENCE.md#expansion-orders)
+chosen for each channel.
+Set `JuliaWorkers = 1` on memory-constrained machines or `JuliaWorkers = 0` to
+launch a separate Julia process for each task. Repeated runs reuse verified
+diagram and FORM intermediates in `output/.fm2-cache/`. For a fresh graph trace,
+set `ReuseIntermediates = false`, leave `FM2_RESUME` unset and run with
+`FM2_KEEP_WORK=1`. See [cache and recovery settings](docs/REFERENCE.md#parallel-runs-and-recovery).
+
+At zero external momentum, the generator can group equivalent diagrams
+when all interaction vertices are free of derivatives. The one-loop six-point
+channel still retains its light-mass correction. See
+[graph selection and zero-momentum compression](docs/REFERENCE.md#graph-selection-and-zero-momentum-compression).
+
 Outputs are written to each example's `output/` directory by default (a successful rerun replaces previous outputs). Set `FM2_OUTPUT` to write to a different directory:
 
 ```bash
@@ -112,7 +129,7 @@ The hard expansion uses the UV light mass $m_L$. The physical basis conversion c
 
 | File | Contents |
 |---|---|
-| `green/coefficients.wl` | Green-basis Wilson coefficient rules to substitute into the Lagrangian in `input/EFTGreen.fr` |
+| `green/coefficients.wl` | Green-basis Wilson coefficient rules at the requested order for `input/EFTGreen.fr` |
 | `physical/basis.wl` | Physical-basis Lagrangian, operator normalizations, and symbol metadata |
 | `physical/coefficient-map.wl` | Explicit Green-to-physical conversion rules (including additional light-mass terms needed before truncation) |
 | `physical/coefficients.wl` | Final physical-basis Wilson coefficients (`C1, C2, C3, ...`) |
@@ -126,6 +143,7 @@ Get["src/wolfram/FeAmMatch2.wl"];
 out = "example/example1/output/";
 green = Get[out <> "green/coefficients.wl"];
 map = Get[out <> "physical/coefficient-map.wl"];
+greenForConversion = GreenRulesForConversion[map, green];
 physical = ReconstructPhysicalCoefficients[map, green];
 
 basis = Get[out <> "physical/basis.wl"];
@@ -133,9 +151,25 @@ matchedLagrangian = basis["Lagrangian"] /. physical;
 ```
 
 - Published `.wl` files use clean symbols directly (`M`, `mL`, `lambda0`, ..., `C1`, `C2`, `C3`, `h`, `mu`, `Clausen2`).
-- Additional Green-basis terms required before the final truncation are stored in `physical/coefficient-map.wl`. `ReconstructPhysicalCoefficients` combines those terms with `green/coefficients.wl` and truncates at the target order without regenerating Feynman diagrams.
+- For manual basis conversion, use `greenForConversion`. It includes the extra light-mass terms needed before the final truncation. A live `RunMatching` result provides the same precision in `result["GreenRulesForConversion"]` and the target order in `result["GreenRules"]`.
+- Pass the original `green` to `ReconstructPhysicalCoefficients`. It restores the extra terms internally.
+- Use the v3 map together with the unmodified Green rules from the same task. Regenerate older maps. An optional third argument checks the expected task identity. See the [soft-coupling conditions and reconstruction checks](docs/REFERENCE.md#basis-conversion-counting).
 
 ---
+
+## Regression Checks
+
+After the build, run the standard suite from the repository root.
+
+```bash
+bash src/check/run.sh
+```
+
+The suite covers the toolchain helpers, graph generation, matching, pole
+checks and basis conversion. The counterterm omission test requires a
+retained run of `example1` and runs separately. See the
+[regression instructions](docs/REFERENCE.md#local-regression-checks) for
+that test and for checking freshly computed coefficients from both examples.
 
 ## Repository Layout
 
@@ -150,10 +184,11 @@ FeAmMatch2/
 │   ├── example1/        # Example 1 (with λ1, MSbar tadpoles): inputs, run script, reference outputs
 │   └── example2/        # Example 2 (λ1 = 0, heavy_tadpole_free, soft κH): inputs, script, outputs
 ├── packages/            # Julia project definition, OPITeR and sunsetIBP.h assets, checksum manifest
+├── tests/               # Wolfram physics, cache, precision, and counterterm regression tests
 └── src/
     ├── wolfram/         # Core matching, renormalization, master-integral, and basis-conversion engine
     ├── julia/           # Off-shell scalar FeAmGen adapter and persistent worker
     ├── python/          # UFO normalization, QGRAF runner, graph compression, FORM jobs, and CLI
     ├── Kernel/          # Wolfram package entry point
-    └── check/           # Regression test suite and test model fixtures
+    └── check/           # Standard test runner, toolchain checks, and model fixtures
 ```

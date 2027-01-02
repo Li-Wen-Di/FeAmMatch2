@@ -11,6 +11,20 @@ record["vertex_counts_from_actual_action",And@@Flatten[Table[Total[c["Counts"]*(
 record["multiple_vertex_orders_covered",AnyTrue[plan["tasks"],Length[#["generator_vertex_orders"]]>1&]];
 record["no_channel_name_dispatch",AllTrue[plan["tasks"],StringStartsQ[#["id"],"channel-"]&]];
 record["auxiliary_precision_budgeted",AllTrue[Select[plan["tasks"],#["loops"]===1&],#["taylor_order"]>=#["momentum_order"]+2&]];
+orders[rows_]:=Lookup[SortBy[rows,#["legs"]&],{"legs","momentum_cap","taylor_order","epsilon_order"}];
+forLoop[pl_,n_]:=Select[pl["tasks"],#["loops"]===n&];
+finalOrders={{2,4,4,0},{4,2,2,0},{6,0,0,0}};
+record["tree_and_two_loop_final_precision",orders[forLoop[plan,0]]===finalOrders&&orders[forLoop[plan,2]]===finalOrders];
+record["one_loop_mass_and_epsilon_reserve",orders[forLoop[plan,1]]==={{2,4,6,1},{4,2,4,1},{6,0,2,1}}];
+record["counterterm_probes_final_precision",orders[FeAmMatch2`Private`countertermProcesses[plan]]===finalOrders];
+one=PlanMatching[CreateMatchingTask[uv,eft,<|"Loops"->1,"MaxDimension"->6|>]];
+record["standalone_one_loop_no_reserve",orders[forLoop[one,1]]===finalOrders];
+record["conversion_and_pole_budgets_separate",And@@Flatten[Table[
+ budget=FeAmMatch2`Private`matchingPrecision[<|"MaxDimension"->dim,"Loops"->loops,"Tadpole"->"MSbar"|>];
+ Lookup[budget,{"ConversionDimension","CountertermTreeDimension","CouplingWeight","UVPoleEpsilonOrder"}]===
+ {dim,dim+If[loops==2,2,0],dim-4+If[loops==2,2,0],-1},{dim,4,6},{loops,0,2}]]];
+record["finite_heavy_tadpole_only_in_uv",Lookup[FeAmMatch2`Private`matchingPrecision[
+ <|"MaxDimension"->6,"Loops"->2,"Tadpole"->"heavy_tadpole_free"|>],{"UVPoleEpsilonOrder","EFTPoleEpsilonOrder"}]==={0,-1}];
 response=plan["Response"];
 coeffs=eft["WilsonCoefficients"];renamed=Table[Unique["arbitraryCoefficient"],Length[coeffs]];
 eft2=LoadEFTModel[Join[KeyDrop[eft,{"Terms","Identity","FieldSymbols"}],<|"Name"->"NoBenchmarkName","Lagrangian"->(eft["Lagrangian"]/.Thread[coeffs->renamed]),"WilsonCoefficients"->renamed,"Parameters"->KeyMap[Replace[#,Thread[coeffs->renamed]]&,eft["Parameters"]]|>]];

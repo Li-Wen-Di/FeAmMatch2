@@ -1,5 +1,5 @@
 (* Local jet calculus. Jet atoms are independent coordinates during differentiation. *)
-ClearAll[scalarJetAtom,scalarJetRestore,scalarActionTheory,scalarLoopSeries,scalarLocalRows,scalarWeightAction,scalarFieldDegreeTruncate,scalarConversionTruncate,substituteConversionAction,canonicalJetSpec,scalarGroupedCanonicalTerms,scalarCanonicalizeByWeight,substituteWeightedShift];
+ClearAll[scalarActionTheory,scalarLoopSeries,scalarLocalRows,scalarWeightAction,scalarFieldDegreeTruncate,scalarConversionTruncate,substituteConversionAction,canonicalJetSpec,scalarGroupedCanonicalTerms,scalarCanonicalizeByWeight,substituteWeightedShift];
 ScalarJet[f_,ind_List]/;!OrderedQ[ind]:=ScalarJet[f,Sort[ind]];
 TotalScalarDerivative[expression_,mu_Symbol,fields_List]:=Catch[Module[{jets,atoms,rules,back,atomic,result},
  jets=DeleteDuplicates[Cases[expression,_ScalarJet,{0,Infinity}]];atoms=Table[Unique["jetAtom"],Length[jets]];
@@ -214,7 +214,7 @@ scalarLocalRows[theory_,action_]:=Catch[Module[{grouped,byChannel,rows={},moment
 
 (* Classical heavy EOM, simultaneous iteration in field/derivative weight.
    Only the UV canonical free kernel is assumed; no phi4/phi6 channel is built in. *)
-classicalHeavyAction[uv_Association,maxdim_Integer]:=Catch[Module[{fields,heavy,light,masses,interaction,potential,solutions,rho,truncate,next,mu,action},
+classicalHeavyAction[uv_Association,maxdim_Integer]:=Catch[Module[{fields,heavy,light,masses,interaction,potential,solutions,truncate,next,mu,action},
  fields=uv["FieldSymbols"];
  heavy=Lookup[Select[uv["Fields"],#["Role"]==="heavy"&],"Symbol"];light=Complement[fields,heavy];
  masses=Association[Table[f["Symbol"]->f["Mass"],{f,uv["Fields"]}]];
@@ -222,7 +222,7 @@ classicalHeavyAction[uv_Association,maxdim_Integer]:=Catch[Module[{fields,heavy,
  If[AnyTrue[interaction["Terms"],#["DerivativeOrder"]>0&],Throw[fail["TreeUVCapability","This classical EOM backend requires canonical scalar kinetic terms and a polynomial nonderivative UV interaction."],"FM2TheoryStage"]];
  potential=-interaction["Lagrangian"];
  If[AnyTrue[heavy,TrueQ[masses[#]===0]&]||AnyTrue[interaction["Terms"],#["FieldDegree"]<3&&#["Coefficient"]=!=0&],Throw[fail["TreeVacuumCapability","Expand about a stationary tree vacuum with diagonal declared masses before using this backend."],"FM2TheoryStage"]];
- rho=Unique["localWeight"];mu=Unique["eomLorentz"];
+ mu=Unique["eomLorentz"];
  truncate[x_]:=scalarJetDimensionTruncate[x,light,maxdim];
  solutions=Thread[heavy->0];
  Do[mu=Unique["eomLorentz"];next=Table[With[{f=f},f->scalarActionTheory[<|"FieldSymbols"->light|>,truncate[-(SubstituteScalarFields[D[potential,f],solutions,fields,maxdim]+TotalScalarDerivative[TotalScalarDerivative[f/.solutions,mu,light],mu,light])/masses[f]^2]]["Lagrangian"]],{f,heavy}];
@@ -231,12 +231,13 @@ classicalHeavyAction[uv_Association,maxdim_Integer]:=Catch[Module[{fields,heavy,
  action=scalarActionTheory[<|"FieldSymbols"->light|>,action];If[FailureQ[action],Throw[action,"FM2TheoryStage"]];
  <|"HeavySolution"->solutions,"Lagrangian"->action["Lagrangian"],"Dimension"->maxdim|>
 ],"FM2TheoryStage"];
-MatchTheoryTree[task_Association]:=Catch[Module[{eft=task["EFT"],eliminated,action,response,rhs,solve,eftAction,residual},
+MatchTheoryTree[task_Association]:=matchTreeWithResponse[task,BuildOperatorResponses[task["EFT"]]];
+matchTreeWithResponse[task_,response_]:=Catch[Module[{eft=task["EFT"],eliminated,action,rhs,solve,eftAction,residual},
+ If[FailureQ[response],Throw[response,"FM2TheoryStage"]];
  eliminated=classicalHeavyAction[task["UV"],task["Request"]["MaxDimension"]];If[FailureQ[eliminated],Throw[eliminated,"FM2TheoryStage"]];
  action=eliminated["Lagrangian"]/.(Reverse/@task["LightFieldMap"]);
- response=BuildOperatorResponses[eft];If[FailureQ[response],Throw[response,"FM2TheoryStage"]];
- rhs=Table[With[{row=row},With[{v=canonicalMomentumPolynomial[ScalarLocalVertex[scalarActionTheory[eft,action],row["ExternalFields"],row["Momenta"]],row["Momenta"]]},
-  If[row["Variables"]==={},v,Fold[Coefficient[#1,First[#2],Last[#2]]&,v,Transpose[{row["Variables"],row["Powers"]}]]]]],{row,response["Rows"]}];
+ rhs=actionResponseValues[eft,action,response["Rows"]];
+ If[FailureQ[rhs],Throw[rhs,"FM2TheoryStage"]];
  solve=SolveExactSystem[response["Matrix"],Expand[rhs-response["Known"]],response["Coefficients"]];If[FailureQ[solve],Throw[solve,"FM2TheoryStage"]];
  eftAction=eft["Lagrangian"]/.solve["Rules"];residual=scalarLocalRows[eft,Expand[action-eftAction]];If[FailureQ[residual],Throw[residual,"FM2TheoryStage"]];
  If[residual=!={},Throw[Failure["GreenCoverage",<|"MessageTemplate"->"The user Green action does not cover the tree hard action.","Residuals"->residual|>],"FM2TheoryStage"]];

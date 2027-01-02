@@ -16,18 +16,24 @@ runExternal[command_List,directory_String,stem_String,environment_:{}]:=Module[{
 $generationWorkerCount=0;
 $generationWorkers={};
 
-startGenerationWorkers[batch_,count_]:=Module[{p,ready,command=batch["Command"],dir=batch["Directory"]},
+launchGenerationWorkers[batch_,count_]:=Module[{p,command=batch["Command"],dir=batch["Directory"]},
  Do[
   p=Quiet@Check[StartProcess[command,ProcessDirectory->dir,ProcessEnvironment->processEnvironment[batch["Environment"]]],$Failed];
   If[Head[p]=!=ProcessObject,Return[fail["GenerationWorker","Could not start a Julia worker."],Module]];
   AppendTo[$generationWorkers,p],
   {Max[0,count-Length[$generationWorkers]]}];
- (* Each worker announces readiness only when it is first created. *)
+ True
+];
+
+startGenerationWorkers[batch_,count_]:=Module[{p,ready},
+ If[count<=$generationWorkersReady,Return[True]];
+ ready=launchGenerationWorkers[batch,count];If[FailureQ[ready],Return[ready]];
+ (* Early launch can start more workers than the first batch will use. *)
  Do[
   ready=Quiet@Check[TimeConstrained[ReadLine[p],120,$Failed],$Failed];
   If[ready=!="FM2_WORKER_READY",Return[fail["GenerationWorker","A Julia worker did not initialize."],Module]],
-  {p,Take[$generationWorkers,-Max[0,count-$generationWorkersReady]]}];
- $generationWorkersReady=Length[$generationWorkers];
+  {p,Take[$generationWorkers,{$generationWorkersReady+1,count}]}];
+ $generationWorkersReady=count;
  True
 ];
 
@@ -41,44 +47,79 @@ generationFailure[batch_,response_]:=Failure["GenerationWorker",<|
  "MessageTemplate"->"The Julia worker failed. Check the batch logs.",
  "Directory"->batch["Directory"],"Response"->response|>];
 
-runGenerationBatches[batches_List,event_String]:=Module[
- {results=batches,indices,workers,count,ready,active=<||>,next=1,start,batch,index,response,path,job,progress,info},
+(* Julia workers claim jobs independently of the Wolfram integration loop.
+   The original batch index is used for both cached and fresh results. *)
+runGenerationBatches[batches_List,event_String,consume_:None]:=Module[
+ {results=batches,indices,workers,count,ready,start,batch,index,job,queue,deliver,dir,ok=False,run},
  indices=Flatten@Position[Lookup[batches,"Stage",{}],"generation_prepared",{1}];
- If[indices==={},Return[results]];
- If[$generationWorkerCount===0,
+ deliver[i_]:=If[consume===None,results[[i]],results[[i]]=consume[results[[i]],i]];
+ If[indices==={}||$generationWorkerCount===0,
   Do[
-   batch=batches[[index]];start=AbsoluteTime[];
-   Print["FeAmGen ",batch["Task"]," vertex order ",batch["VertexOrder"]];
-   job=runExternal[Join[batch["Command"],{"--once",batch["Card"],batch["Models"]}],
-     batch["Directory"],"generation-launch",batch["Environment"]];
-   If[FailureQ[job],Return[job,Module]];
-   results[[index]]=finishOffshellTask[batch];If[FailureQ[results[[index]]],Return[results[[index]],Module]];
-   recordStageTiming[event,start],
-   {index,indices}];
-  Return[results]];
- count=Min[$generationWorkerCount,Length[indices]];
- ready=startGenerationWorkers[batches[[First[indices]]],count];If[FailureQ[ready],Return[ready]];
- workers=Take[$generationWorkers,count];
- While[next<=Length[indices]||Length[active]>0,
-  progress=False;
-  Do[
-   If[KeyExistsQ[active,slot],
-    info=active[slot];index=info["Index"];batch=batches[[index]];path=info["Response"];
-    If[FileExistsQ[path]||ProcessStatus[workers[[slot]]]=!="Running",
-     response=If[FileExistsQ[path],Import[path,"Text"],"worker exited without a response"];
-     If[response=!="FM2_WORKER_DONE",Return[generationFailure[batch,response],Module]];
-     DeleteFile[path];
-     results[[index]]=finishOffshellTask[batch];If[FailureQ[results[[index]]],Return[results[[index]],Module]];
-     recordStageTiming[event,info["Started"]];KeyDropFrom[active,slot];progress=True]];
-   If[!KeyExistsQ[active,slot]&&next<=Length[indices],
-    index=indices[[next++]];batch=batches[[index]];
-    path=FileNameJoin[{batch["Directory"],"worker-response-"<>CreateUUID[]<>".txt"}];
+   If[batches[[index]]["Stage"]==="generation_prepared",
+    batch=batches[[index]];start=AbsoluteTime[];
     Print["FeAmGen ",batch["Task"]," vertex order ",batch["VertexOrder"]];
-    AssociateTo[active,slot-><|"Index"->index,"Response"->path,"Started"->AbsoluteTime[]|>];
-    job=Quiet@Check[WriteLine[workers[[slot]],StringRiffle[{batch["Card"],batch["Models"],path},"\t"]],$Failed];
-    If[job===$Failed,Return[generationFailure[batch,"worker rejected the request"],Module]];
-    progress=True],
+    job=runExternal[Join[batch["Command"],{"--once",batch["Card"],batch["Models"]}],
+      batch["Directory"],"generation-launch",batch["Environment"]];
+    If[FailureQ[job],Return[job,Module]];
+    results[[index]]=finishOffshellTask[batch];If[FailureQ[results[[index]]],Return[results[[index]],Module]];
+    recordStageTiming[event,start]];
+   If[FailureQ[deliver[index]],Return[results[[index]],Module]],
+   {index,Length[batches]}];
+  Return[results]];
+ queue=Complement[Range[Length[batches]],indices];
+ count=Min[$generationWorkerCount,Length[indices]];
+ batch=batches[[First[indices]]];
+ If[count>$generationWorkersReady,
+  ready=timedStage["JuliaWorkerReadyWait",startGenerationWorkers[batch,count]];
+  If[FailureQ[ready],Return[ready]]];
+ workers=Take[$generationWorkers,count];
+ dir=CreateDirectory[FileNameJoin[{batch["Directory"],"queue-"<>CreateUUID[]}]];
+ If[!StringQ[dir],Return[generationFailure[batch,"cannot create shared queue"]]];
+ run[]:=Module[{paths,manifest,remaining=indices,completed,path,response,errors,done,workerDone,position},
+  paths=Lookup[batches[[indices]],{"Card","Models"}];
+  If[AnyTrue[Flatten[paths],StringContainsQ[#,{"\t","\r","\n"}]&],
+   Return[generationFailure[batch,"invalid control character in generation path"]]];
+  manifest=StringRiffle[MapThread[StringRiffle[Prepend[#2,ToString[#1]],"\t"]&,{indices,paths}],"\n"];
+  If[Export[FileNameJoin[{dir,"tasks.tsv"}],manifest,"Text",CharacterEncoding->"UTF8"]===$Failed,
+   Return[generationFailure[batch,"cannot publish generation manifest"]]];
+  Do[
+   job=Quiet@Check[WriteLine[workers[[slot]],StringRiffle[{"FM2_QUEUE",dir,ToString[slot]},"\t"]],$Failed];
+   If[job===$Failed,Return[generationFailure[batch,"worker rejected the queue"],Module]],
    {slot,count}];
-  If[!progress,Pause[0.025]]];
- results
+  done=Table[FileNameJoin[{dir,"done-"<>ToString[slot]}],{slot,count}];
+  errors=Table[FileNameJoin[{dir,"error-"<>ToString[slot]}],{slot,count}];
+  path[i_]:=FileNameJoin[{dir,"result-"<>ToString[i]}];
+  workerDone=False;
+  While[remaining=!={}||queue=!={}||!workerDone,
+   If[!workerDone,
+    position=SelectFirst[errors,FileExistsQ,None];
+    If[position=!=None,
+     response=Import[position,"RawJSON"];
+     index=SelectFirst[indices,ToString[#]===Lookup[response,"index",None]&,First[indices]];
+     Return[generationFailure[batches[[index]],response],Module]];
+    If[AnyTrue[workers,ProcessStatus[#]=!="Running"&],
+     Return[generationFailure[batch,"worker exited while processing the queue"],Module]];
+    workerDone=AllTrue[done,FileExistsQ]];
+   completed=Select[remaining,FileExistsQ[path[#]]&];
+   remaining=Complement[remaining,completed];
+   If[workerDone&&remaining=!={},Return[generationFailure[batches[[First[remaining]]],"missing result"],Module]];
+   Do[
+    response=Import[path[i],"RawJSON"];
+    If[!AssociationQ[response]||!AllTrue[Lookup[response,{"start","end"}],NumberQ]||
+       !MemberQ[ToString/@Range[count],response["slot"]]||response["end"]<response["start"],
+     Return[generationFailure[batches[[i]],"invalid worker timing record"],Module]];
+    recordStageTiming[event,AbsoluteTime[FromUnixTime[response["start"]]],AbsoluteTime[FromUnixTime[response["end"]]]];
+    results[[i]]=finishOffshellTask[batches[[i]]];
+    If[FailureQ[results[[i]]],Return[results[[i]],Module]];
+    AppendTo[queue,i],{i,completed}];
+   If[queue=!={},
+    index=First[queue];queue=Rest[queue];
+    If[consume=!=None&&AnyTrue[remaining,!FileExistsQ[path[#]]&],$overlappedIntegrations++];
+    If[FailureQ[deliver[index]],Return[results[[index]],Module]],
+    If[!workerDone,Pause[0.025]]]];
+  ok=True;results
+ ];
+ Internal`WithLocalSettings[Null,run[],
+  If[ok,DeleteDirectory[dir,DeleteContents->True],
+   Quiet[CreateFile[FileNameJoin[{dir,"cancel"}]]];stopGenerationWorkers[]]]
 ];

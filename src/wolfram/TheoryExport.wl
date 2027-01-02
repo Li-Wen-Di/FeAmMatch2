@@ -77,7 +77,7 @@ validateTheoryUFO[theory_,metadata_,fieldAliases_,parameterAliases_]:=Catch[Modu
 
 exportTheoryUFONew[theory_Association,directory_String,configuration_Association]:=Catch[Module[
  {config=DefaultToolchain[configuration],out=ExpandFileName[directory],fields=theory["Fields"],parameters=theory["Parameters"],
-  fieldAliases,parameterAliases,indices,indexAliases,rules,classes={},rows={},mass,p,benchmark,source,script,ufo,job,metadata,validation,aliases,identity,marker,prior,files},
+  fieldAliases,parameterAliases,indices,indexAliases,rules,classes={},rows={},mass,p,benchmark,source,script,ufo,job,metadata,validation,aliases},
  If[!DirectoryQ[out],CreateDirectory[out,CreateIntermediateDirectories->True]];
  If[!AllTrue[Lookup[config,{"WolframExecutable","PythonExecutable"},{}],StringQ[#]&&FileExistsQ[#]&]||!KeyExistsQ[config,"FeynRulesDirectory"],Throw[fail["TheoryExportToolchain","Configure Wolfram, Python and FeynRules."],"FM2TheoryStage"]];
  fieldAliases=MapIndexed[#1["Symbol"]->modelSymbol["fmf"<>ToString[First[#2]]]&,fields];

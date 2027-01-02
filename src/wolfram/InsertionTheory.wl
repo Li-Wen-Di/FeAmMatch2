@@ -25,7 +25,7 @@ hardParameterWeightLowerBound[expression_,weights_Association]:=Module[{s=Unique
  x=expression/.KeyValueMap[#1->s^#2 #1&,weights];
  bound=laurentValuation[x,s];If[FailureQ[bound],Missing["UnknownWeight"],bound]
 ];
-hardSourceWeightDecision[source_,vertices_List,theory_,process_,config_]:=Module[{weights,budget,bound,others},
+hardSourceWeightDecision[source_,vertices_List,theory_,config_]:=Module[{weights,budget,bound,others},
  If[!TrueQ[Lookup[config,"PruneHardSourceWeights",True]],Return[<|"Skip"->False|>]];
  weights=Lookup[config,"HardLightWeights",<||>];budget=Lookup[config,"HardWeightBudget",Missing["NoBudget"]];
  If[!IntegerQ[budget]||!AssociationQ[weights]||!AllTrue[Values[weights],IntegerQ[#]&&#>=0&]||
@@ -38,13 +38,19 @@ hardSourceWeightDecision[source_,vertices_List,theory_,process_,config_]:=Module
    "Reason"->"Common source prefactor exceeds the hard Taylor weight; remaining vertices and propagator expansion cannot lower it."|>
 ];
 
-integrateHeavySourceInsertions[theory_,export_,interaction_,process_,out_,config_]:=Catch[Module[
- {marker=config["InsertionSymbol"],base,vertices,linear,heavy,source,orders,extra,p,generated,result,total=0,records={},cfg,decision,batches},
- base=scalarActionTheory[theory,interaction["Lagrangian"]/.marker->0];If[FailureQ[base],Throw[base,"FM2TheoryStage"]];vertices=localVertexRows[base];
- linear=Coefficient[interaction["Lagrangian"],marker,1];
+integrateInsertionBatch[theory_,export_,process_,orders_,out_,cfg_,stage_,metadata_]:=Module[{batches,records},
+ batches=integratedTheoryBatch[theory,export,({process,#}& /@ orders),out,cfg,stage];
+ If[FailureQ[batches],Return[batches]];
+ records=MapThread[Function[{order,batch},Join[<|"Channel"->process["EFTFields"],"Order"->order,
+  "Directory"->batch["Directory"],"Graphs"->batch["Graphs"]|>,metadata]],{orders,batches}];
+ <|"Expression"->Expand[Total[(#["LaurentExpression"]& /@ batches)]],"Records"->records|>
+];
+
+integrateHeavySourceInsertions[theory_,export_,data_,process_,out_,config_]:=Catch[Module[
+ {vertices=data["Base"],linear=data["Linear"],heavy,source,orders,extra,p,total=0,records={},cfg,decision,batch},
  heavy=Select[theory["Fields"],#["Role"]==="heavy"&];
  Do[source=D[linear,field["Symbol"]]/.Thread[theory["FieldSymbols"]->0];If[source===0,Continue[]];
-  decision=hardSourceWeightDecision[source/field["Mass"]^2,vertices,theory,process,config];
+  decision=hardSourceWeightDecision[source/field["Mass"]^2,vertices,theory,config];
   If[TrueQ[decision["Skip"]],
    AppendTo[records,Join[<|"Channel"->process["EFTFields"],"Order"->0,"Graphs"->0,"Insertion"->"zero-momentum-heavy-source","SourceFactor"->ToString[source/field["Mass"]^2,InputForm]|>,decision]];
    Print["Skip heavy source ",process["id"],": weight ",decision["SourceWeightLowerBound"]," > ",decision["WeightBudget"]];Continue[]];
@@ -52,48 +58,52 @@ integrateHeavySourceInsertions[theory_,export_,interaction_,process_,out_,config
   orders=DeleteDuplicates[#["VertexOrder"]&/@vertexCombinations[vertices,theory["FieldSymbols"],extra,process["loops"]]];
   p=Join[process,<|"id"->(process["id"]<>"-source-"<>StringTake[theoryIdentity[field["Symbol"]],10]),"TheoryFields"->extra,"legs"->Length[extra],"PhysicalExternalCount"->process["legs"]|>];
   cfg=Join[config,<|"InsertionOrder"->0,"IntegrandPrefactor"->source/field["Mass"]^2|>];
-  batches=generateTheoryBatch[theory,export,({p,#}& /@ orders),out,cfg,"GenerateInsertionTask"];
-  If[FailureQ[batches],Throw[batches,"FM2TheoryStage"]];
-  Do[generated=batches[[i]];order=orders[[i]];
-   Print["Heavy source insertion ",p["id"]," V",order," (",generated["Graphs"]," graphs)"];
-   result=timedStage["IntegrateInsertionTask",IntegrateTheoryTask[theory,export,generated,p,cfg]];If[FailureQ[result],Throw[result,"FM2TheoryStage"]];
-   writeResultArtifact[generated["Directory"],"independent-source-hard",result];total+=result["LaurentExpression"];
-   AppendTo[records,<|"Channel"->process["EFTFields"],"Order"->order,"Directory"->generated["Directory"],"Graphs"->generated["Graphs"],"Insertion"->"zero-momentum-heavy-source","SourceFactor"->ToString[source/field["Mass"]^2,InputForm]|>],{i,Length[orders]}],{field,heavy}];
+  batch=integrateInsertionBatch[theory,export,p,orders,out,cfg,"independent-source-hard",
+   <|"Insertion"->"zero-momentum-heavy-source","SourceFactor"->ToString[source/field["Mass"]^2,InputForm]|>];
+  If[FailureQ[batch],Throw[batch,"FM2TheoryStage"]];
+  total+=batch["Expression"];records=Join[records,batch["Records"]],{field,heavy}];
  <|"Expression"->Expand[total],"Records"->records|>
 ],"FM2TheoryStage"];
 
-ClearAll[localVertexRows,insertionVertexOrders];
 localVertexRows[theory_]:=Module[{channels,rows},
  channels=DeleteDuplicates[Sort/@Select[Lookup[theory["Terms"],"Fields"],Length[#]>0&]];
- rows=Table[<|"Fields"->channel,"Degree"->Length[channel],"Response"->canonicalMomentumPolynomial[ScalarLocalVertex[theory,channel,independentExternalMomenta[Length[channel]]],independentExternalMomenta[Length[channel]]]|>,{channel,channels}];Select[rows,#["Response"]=!=0&]
+ rows=Table[With[{momenta=independentExternalMomenta[Length[channel]]},
+  <|"Fields"->channel,"Degree"->Length[channel],"Response"->canonicalMomentumPolynomial[ScalarLocalVertex[theory,channel,momenta],momenta]|>],{channel,channels}];
+ Select[rows,#["Response"]=!=0&]
 ];
-singleInsertionOrders[base_List,insertions_List,fields_List,external_List,loops_Integer]:=Module[{orders={},rhs,bounds,counts,half,active=Select[base,#["Degree"]>2&]},
- Do[rhs=2loops+Length[external]-2-(fixed["Degree"]-2);If[rhs<0,Continue[]];bounds=Floor[rhs/(#["Degree"]-2)]&/@active;
-  counts=Select[Tuples[Range[0,#]&/@bounds],Function[c,Total[c*(#["Degree"]&/@active-2)]===rhs&&
-   (half=Table[Sum[c[[i]]Count[active[[i]]["Fields"],f],{i,Length[active]}]+Count[fixed["Fields"],f]-Count[external,f],{f,fields}];AllTrue[half,IntegerQ[#]&&#>=0&&EvenQ[#]&]&&connectedVertexContentQ[Append[Flatten[MapThread[ConstantArray[#2["Fields"],#1]&,{c,active}],1],fixed["Fields"]],external])]];
-  orders=Join[orders,1+Total[#]&/@counts],{fixed,insertions}];Sort[DeleteDuplicates[orders]]
+
+singleInsertionOrders[base_List,insertions_List,fields_List,external_List,loops_Integer]:=Module[
+ {active=Select[base,#["Degree"]>2&],orders={},counts},
+ Do[counts=allowedVertexCounts[active,fields,external,loops,{fixed["Fields"]}];
+  orders=Join[orders,1+Total[#]&/@counts],{fixed,insertions}];
+ Sort[DeleteDuplicates[orders]]
 ];
-integrateQuadraticInsertions[theory_,export_,interaction_,process_,out_,config_]:=Catch[Module[
- {auxiliary,marker=config["InsertionSymbol"],source,base,vertices,quadratic,insertions,orders={},rhs,bounds,counts,half,extra,p,generated,result,total=0,records={},batches},
- auxiliary=Select[theory["Fields"],TrueQ[Lookup[#,"Auxiliary",False]]&];If[auxiliary==={},Throw[<|"Expression"->0,"Records"->{}|>,"FM2TheoryStage"]];
- If[Length[auxiliary]=!=1,Throw[fail["AuxiliarySource","Only one external quadratic bookkeeping source is expected."],"FM2TheoryStage"]];source=First[auxiliary]["Symbol"];
- base=scalarActionTheory[theory,interaction["Lagrangian"]/.marker->0];vertices=Select[localVertexRows[base],#["Degree"]>2&];
- quadratic=scalarActionTheory[theory,D[Coefficient[interaction["Lagrangian"],marker,1],source]];insertions=localVertexRows[quadratic];
- orders=singleInsertionOrders[vertices,insertions,DeleteCases[theory["FieldSymbols"],source],process["TheoryFields"],process["loops"]];
+
+(* Coefficient substitutions precede marker extraction. The quadratic source
+   is external only and must never enter the ordinary insertion search. *)
+insertionVertexData[theory_,marker_Symbol,rules_List]:=Catch[Module[
+ {action,base,linear,marked,auxiliary,source=None,quadratic,rows={}},
+ action=scalarActionTheory[theory,(theory["Lagrangian"]-freeScalarAction[theory])/.rules];
+ If[FailureQ[action],Throw[action,"FM2TheoryStage"]];
+ base=scalarActionTheory[theory,action["Lagrangian"]/.marker->0];
+ If[FailureQ[base],Throw[base,"FM2TheoryStage"]];
+ linear=Coefficient[action["Lagrangian"],marker,1];
+ marked=scalarActionTheory[theory,linear];If[FailureQ[marked],Throw[marked,"FM2TheoryStage"]];
+ auxiliary=Select[theory["Fields"],TrueQ[Lookup[#,"Auxiliary",False]]&];
+ If[Length[auxiliary]>1,Throw[fail["AuxiliarySource","Only one external quadratic bookkeeping source is expected."],"FM2TheoryStage"]];
+ If[auxiliary=!={},
+  source=First[auxiliary]["Symbol"];
+  quadratic=scalarActionTheory[theory,D[linear,source]];If[FailureQ[quadratic],Throw[quadratic,"FM2TheoryStage"]];
+  rows=localVertexRows[quadratic]];
+ <|"Base"->localVertexRows[base],"Linear"->linear,"Source"->source,"Quadratic"->rows,
+   "Ordinary"->Select[localVertexRows[marked],#["Degree"]>2&&(source===None||FreeQ[#["Fields"],source])&]|>
+],"FM2TheoryStage"];
+
+integrateQuadraticInsertions[theory_,export_,data_,process_,out_,config_]:=Module[
+ {source=data["Source"],orders,extra,p},
+ If[source===None,Return[<|"Expression"->0,"Records"->{}|>]];
+ orders=singleInsertionOrders[data["Base"],data["Quadratic"],DeleteCases[theory["FieldSymbols"],source],process["TheoryFields"],process["loops"]];
  extra=Append[process["TheoryFields"],source];p=Join[process,<|"id"->(process["id"]<>"-quadratic"),"TheoryFields"->extra,"legs"->Length[extra],"PhysicalExternalCount"->process["legs"]|>];
- batches=generateTheoryBatch[theory,export,({p,#}& /@ orders),out,config,"GenerateInsertionTask"];
-  If[FailureQ[batches],Throw[batches,"FM2TheoryStage"]];
-  Do[generated=batches[[i]];order=orders[[i]];
-  Print["Quadratic insertion ",p["id"]," V",order," (",generated["Graphs"]," graphs)"];
-  result=timedStage["IntegrateInsertionTask",IntegrateTheoryTask[theory,export,generated,p,config]];If[FailureQ[result],Throw[result,"FM2TheoryStage"]];
-  writeResultArtifact[generated["Directory"],"independent-quadratic-hard",result];total+=result["LaurentExpression"];
-  AppendTo[records,<|"Channel"->process["EFTFields"],"Order"->order,"Directory"->generated["Directory"],"Graphs"->generated["Graphs"],"Insertion"->"external-zero-momentum-quadratic-source"|>],{i,Length[orders]}];
- <|"Expression"->Expand[total],"Records"->records|>
-],"FM2TheoryStage"];
-insertionVertexOrders[interaction_Association,fields_List,external_List,loops_Integer,marker_Symbol]:=Catch[Module[
- {base,insertions,active,rhs,bounds,counts,half,orders={},fixed},
- base=scalarActionTheory[interaction,interaction["Lagrangian"]/.marker->0];If[FailureQ[base],Throw[base,"FM2TheoryStage"]];
- insertions=scalarActionTheory[interaction,Coefficient[interaction["Lagrangian"],marker,1]];If[FailureQ[insertions],Throw[insertions,"FM2TheoryStage"]];
- active=Select[localVertexRows[base],#["Degree"]>2&];insertions=Select[localVertexRows[insertions],#["Degree"]>2&&AllTrue[#["Fields"],Function[f,!MemberQ[Lookup[Select[interaction["Fields"],TrueQ[Lookup[#,"Auxiliary",False]]&],"Symbol",{}],f]]]&];
- singleInsertionOrders[active,insertions,fields,external,loops]
-],"FM2TheoryStage"];
+ integrateInsertionBatch[theory,export,p,orders,out,config,"independent-quadratic-hard",
+  <|"Insertion"->"external-zero-momentum-quadratic-source"|>]
+];

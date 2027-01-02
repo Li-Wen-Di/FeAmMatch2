@@ -16,3 +16,8 @@ QGRAFExecutable = ""
 FeynRulesDirectory = ""
 # Example: "/Users/you/Mathematica/ABC4EFT" (contains Kernel/init.m)
 ABC4EFTDirectory = ""
+
+[run]
+JuliaWorkers = 2
+FORMWorkers = 1
+ReuseIntermediates = true

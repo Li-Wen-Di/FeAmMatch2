@@ -57,7 +57,8 @@ ReduceVacuumIntegrals[expression_,config_Association]:=Module[
         reduces one loop with the second momentum as its external projector. *)
      tensor=ReduceHardTensor[polynomial*VacuumDenominator[1,masses[[other[[1]]]],idx[[other[[1]]]]]*
         VacuumDenominator[2,masses[[other[[2]]]],idx[[other[[2]]]]],{q},{s},config];
-     If[FailureQ[tensor],Return[tensor]];AppendTo[jobs,tensor["Job"]];
+     If[FailureQ[tensor],Return[tensor]];
+     If[KeyExistsQ[tensor,"Jobs"],jobs=Join[jobs,tensor["Jobs"]],AppendTo[jobs,tensor["Job"]]];
      family=NormalizeVacuumFamilies[tensor["Expression"],{q,s},{},config];
      If[FailureQ[family],Return[family]];AppendTo[jobs,family["Job"]];
      replacements=reduceAll[DeleteDuplicates[Cases[family["Expression"],_VacuumIntegral,{0,Infinity}]]];
@@ -89,6 +90,18 @@ ReduceVacuumIntegrals[expression_,config_Association]:=Module[
  <|"Expression"->result,"Stage"->"exact_D_vacuum_reduced","Jobs"->jobs,"PhysicalCoefficients"->Null|>
 ];
 
+(* Permute the index and mass of each line together before dispatching IBP.
+   If a line is absent, a massless remaining tadpole is scaleless even
+   with polynomial numerators from a negative index on the absent line. *)
+canonicalVacuum[vi:VacuumIntegral[a_Integer,b_Integer,c_Integer,x_,y_,z_]]:=Module[
+ {lines={{a,x},{b,y},{c,z}}},
+ If[AnyTrue[{x,y,z},NumericQ[#]&&(!TrueQ[Im[#]==0]||TrueQ[#<0])&],Return[vi]];
+ If[Min[a,b,c]<=0&&AnyTrue[lines,First[#]>0&&Last[#]===0&],Return[0]];
+ If[Min[a,b,c]<0,Return[vi]];
+ VacuumIntegral@@Flatten[Transpose[SortBy[lines,{Last,First}]]]
+];
+canonicalVacuum[vi_]:=vi;
+
 EvaluateHardAmplitude[expression_,loops_List,external_List,heavy_List,light_List,order_Integer,config_Association]:=Module[
  {hard,fractions,tensor,family,reduced},
  hard=timedStage["FORMHardExpansion",HardExpand[expression,loops,external,heavy,light,order,config]];If[FailureQ[hard],Return[hard]];
@@ -96,6 +109,8 @@ EvaluateHardAmplitude[expression_,loops_List,external_List,heavy_List,light_List
  fractions=timedStage["FORMPartialFractions",partialFractionVacuum[hard["Expression"],loops,external,config]];If[FailureQ[fractions],Return[fractions]];
  tensor=timedStage["FORMTensorReduction",ReduceHardTensor[fractions["Expression"],loops,external,config]];If[FailureQ[tensor],Return[tensor]];
  family=timedStage["FORMFamilyNormalization",normalizeSingleMassFamilies[tensor["Expression"],loops,external,config]];If[FailureQ[family],Return[family]];
- reduced=timedStage["FORMIntegralReduction",ReduceVacuumIntegrals[family["Expression"],config]];If[FailureQ[reduced],Return[reduced]];
+ reduced=timedStage["FORMIntegralReduction",ReduceVacuumIntegrals[
+   If[Length[loops]===2,family["Expression"]/.vi_VacuumIntegral:>canonicalVacuum[vi],family["Expression"]],config]];
+ If[FailureQ[reduced],Return[reduced]];
  Join[reduced,<|"Stages"-><|"Hard"->hard,"PartialFractions"->fractions,"Tensor"->tensor,"Family"->family|>|>]
 ];

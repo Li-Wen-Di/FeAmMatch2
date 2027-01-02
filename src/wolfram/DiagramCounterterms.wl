@@ -1,25 +1,25 @@
 (* UV and EFT use the same one-loop generator and massive Taylor evaluator.
    The soft masses are kept in denominators until the UV residue is extracted. *)
-diagramProcess[theory_,fields_,process_,object_,loop_]:=Module[{combinations},
- combinations=vertexCombinations[theoryVertices[theory],theory["FieldSymbols"],fields,loop];
+diagramProcess[theory_,vertices_List,fields_,process_,object_,loop_]:=Module[{combinations},
+ combinations=vertexCombinations[vertices,theory["FieldSymbols"],fields,loop];
  Join[process,<|"TheoryFields"->fields,"UVFields"->fields,"loops"->loop,
   "matching_object"->object,"generator_vertex_orders"->Sort[DeleteDuplicates[(#["VertexOrder"]&)/@combinations]]|>]
 ];
 
-diagramUVActionCounterterms[task_,out_,cfg_]:=Catch[Module[
+diagramUVActionCounterterms[task_,vertices_List,out_,cfg_]:=Catch[Module[
  {uv=task["UV"],fields,channels,processes,raw,eps=modelSymbol["eps"],tadpole,bubble,vacuum,
   local,order,monomial,finiteHeavyTadpole,convention,overall},
  fields=uv["FieldSymbols"];convention=Lookup[task["Request"],"Tadpole","MSbar"];
  channels=Flatten[Table[DeleteDuplicates[Sort/@Tuples[fields,n]],{n,1,4}],1];
  processes=Table[
    order=If[Length[ch]===2,2,0];
-   diagramProcess[uv,ch,<|"id"->("uv-pole-"<>StringTake[theoryChannelKey[ch],16]),
+   diagramProcess[uv,vertices,ch,<|"id"->("uv-pole-"<>StringTake[theoryChannelKey[ch],16]),
     "EFTFields"->ch,"legs"->Length[ch],"momentum_order"->order,"taylor_order"->order|>,"1PI",1],
    {ch,channels}];
  (* A nondifferentiated one-loop graph with V vertices has UV degree 4-2V. *)
  processes=Map[Join[#,<|"generator_vertex_orders"->Select[#["generator_vertex_orders"],#<=2&]|>]&,processes];
  raw=ComputeTheoryAmplitudes[task,1,out,Join[cfg,<|"Processes"->processes,
-  "ExtractUVPoles"->True,"TadpoleFree"->False,"EpsilonOrder"->If[convention==="heavy_tadpole_free",0,-1]|>]];
+  "ExtractUVPoles"->True,"TadpoleFree"->False,"EpsilonOrder"->matchingPrecision[task["Request"]]["UVPoleEpsilonOrder"]|>]];
  If[FailureQ[raw],Throw[raw,"FM2TheoryStage"]];
  monomial[ch_]:=(Times@@ch)/(Times@@(Factorial/@Values[Counts[ch]]));
  local[records_]:=-Total[(Factor[theoryPolePart[#["LaurentExpression"],eps,1]]monomial[#["Channel"]])&/@records];
@@ -45,9 +45,9 @@ diagramUVActionCounterterms[task_,out_,cfg_]:=Catch[Module[
    "HeavyTadpoleCancellation"->Expand[finiteHeavyTadpole],"DiagramAmplitudes"->raw|>
 ],"FM2TheoryStage"];
 
-diagramEFTCounterterms[task_,eft_,baseRules_,processes_,out_,cfg_]:=Catch[Module[
+diagramEFTCounterterms[task_,eft_,baseRules_,processes_,out_,cfg_,response_:Automatic]:=Catch[Module[
  {uv=task["UV"],target=task["EFT"],massRules,weights,reference,correction,prepared,
-  base,direction,directions,graphProcesses,settings,eps=modelSymbol["eps"],basePoles,derivativePoles,
+  matrix=If[response===Automatic,BuildOperatorResponses[task["EFT"]],response],base,direction,directions,vertices,graphProcesses,settings,eps=modelSymbol["eps"],basePoles,derivativePoles,
   project,dproject,dirWeights,derivativeAction=0,baseAction,records,projectBack},
  massRules=Table[f["Mass"]->SelectFirst[uv["Fields"],#["Symbol"]===(f["Symbol"]/.task["LightFieldMap"])&]["Mass"],
    {f,eft["Fields"]}];
@@ -56,13 +56,14 @@ diagramEFTCounterterms[task_,eft_,baseRules_,processes_,out_,cfg_]:=Catch[Module
  If[AnyTrue[reference["Terms"],#["FieldDegree"]<=2&&#["Coefficient"]=!=0&],
    Throw[fail["LocalPoleFreeKernel","Tree quadratic action must equal the declared EFT reference kernel."],"FM2TheoryStage"]];
  weights=Association[Table[c->Max[0,-eft["Parameters"][c]["Dimension"]],{c,eft["WilsonCoefficients"]}]];
- graphProcesses=diagramProcess[eft,#["EFTFields"],#,"1PI",1]&/@processes;
- settings=Join[cfg,<|"ExtractUVPoles"->True,"EpsilonOrder"->-1,"TadpoleFree"->False,
+ vertices=theoryVertices[eft];If[FailureQ[vertices],Throw[vertices,"FM2TheoryStage"]];
+ graphProcesses=diagramProcess[eft,vertices,#["EFTFields"],#,"1PI",1]&/@processes;
+ settings=Join[cfg,<|"ExtractUVPoles"->True,"EpsilonOrder"->matchingPrecision[task["Request"]]["EFTPoleEpsilonOrder"],"TadpoleFree"->False,
   "Processes"->graphProcesses,"CoefficientRules"->Join[baseRules,massRules],"CouplingWeights"->weights|>];
  base=ComputeTheoryAmplitudes[task,1,out<>"/base",Join[settings,<|"GenerationTheory"->eft|>]];
  If[FailureQ[base],Throw[base,"FM2TheoryStage"]];
  basePoles=transformTheoryChannels[base["Channels"],Function[ch,Factor[theoryPolePart[ch["Expression"],eps,1]]]];
- projectBack[polynomials_]:=ProjectTheoryAmplitudes[target,polynomials];
+ projectBack[polynomials_]:=projectWithResponse[target,polynomials,0,matrix];
  project=projectBack[basePoles];If[FailureQ[project],Throw[project,"FM2TheoryStage"]];
  baseAction=-project["Lagrangian"];
  directions=Lookup[cfg,"PoleDirections",{}];records=base["Records"];

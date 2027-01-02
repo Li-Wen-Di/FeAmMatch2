@@ -89,38 +89,35 @@ compileMappedEpsilon[expr_,e_,rules_]:=Catch[Module[
 ],"EpsilonCompilerFailure"];
 
 LaurentVacuum[expression_,e_Symbol,mu_,order_Integer,config_Association]:=Block[{$laurentRatCache=<||>},Module[
- {expr=expression,integrals,definitions,budget,slots,poly,rows,table,constantAtoms,scalarSymbols,
-  constants,rules,back,strings={},coeffText,masterText,masterProd,source,job,result,minimumOverall,expansionDepth},
+ {expr=expression,integrals,definitions,budget,plan,table,constantAtoms,scalarSymbols,
+  constants,rules,back,strings={},coeffText,masterText,masterProd,source,job,result,expansionDepth},
  expr=expr/.{VacuumIntegral[_,0]->0,VacuumIntegral[1,1,1,0,0,0]->0};
  expr=expr/.D->4-2e;
  integrals=DeleteDuplicates[Cases[expr,_VacuumIntegral,{0,Infinity}]];
  definitions=Association[Table[vi->masterDefinition[vi],{vi,integrals}]];
  If[AnyTrue[Values[definitions],FailureQ],Return[SelectFirst[Values[definitions],FailureQ]]];
- budget=PlanLaurentPrecision[expr,definitions,e,order];If[FailureQ[budget],Return[budget]];
+ plan=laurentPlanData[expr,definitions,e,order];If[FailureQ[plan],Return[plan]];
+ budget=plan["Budget"];
  If[budget["Status"]==="precision_insufficient",Return[Failure["MasterPrecision",<|"MessageTemplate"->"Master coefficients are unavailable at the automatically required order.","Budget"->budget|>]]];
  table=Association[Table[vi->masterSeries[vi,e,mu,budget["Requests"][ToString[vi,InputForm]]],{vi,integrals}]];
  If[AnyTrue[Values[table],FailureQ],Return[SelectFirst[Values[table],FailureQ]]];
- slots=Table[Unique["masterSlot"],Length[integrals]];
- poly=Expand[expr/.Thread[integrals->slots]];
- rows=If[slots==={},{{}->poly},CoefficientRules[poly,slots]];
- minimumOverall=Min[0,Sequence@@Table[laurentValuation[Last[row],e]+If[slots==={},0,Total[First[row]*(Lookup[#,"MinimumOrder"]&/@Values[definitions])]],{row,rows}]];
- expansionDepth=Max[0,order-minimumOverall+1];
+ expansionDepth=Max[0,order-plan["MinimumOverall"]+1];
  (* Aliases include exact roots, scalar products, logs and Clausen constants. *)
  constantAtoms=DeleteDuplicates[Cases[{expr,Values[table]},x:(Log[_]|Zeta[_]|Clausen2[_]|SP[_,_]|Power[_,Rational[_,_]])/;FreeQ[x,e],Infinity]];
- scalarSymbols=DeleteDuplicates[Cases[{expr,Values[table]},x_Symbol/;!MemberQ[Join[{e,VacuumIntegral,SP,Clausen2},slots],x],Infinity]];
+ scalarSymbols=DeleteDuplicates[Cases[{expr,Values[table]},x_Symbol/;!MemberQ[{e,VacuumIntegral,SP,Clausen2},x],Infinity]];
  constants=DeleteDuplicates[Join[constantAtoms,scalarSymbols]];
  rules=Join[MapIndexed[#1->Symbol["fmConstant"<>ToString[First[#2]]]&,constants],{e->Symbol["fmEpsilon"]}];
  back=rules/.Rule[x_,y_]:>Rule[Symbol["FeAmMatch2`FORM`"<>SymbolName[y]],x];
  Do[
   coeffText=compileMappedEpsilon[Last[row],e,rules];
   If[FailureQ[coeffText],Return[coeffText]];
-  If[slots==={},
+  If[integrals==={},
    AppendTo[strings,coeffText],
    masterProd=Times@@MapThread[If[#2===0,1,#1^#2]&,{Values[table],First[row]}];
    masterText=laurentPolyText[masterProd,e,rules];
    If[FailureQ[masterText],Return[masterText]];
    AppendTo[strings,"("<>coeffText<>")*("<>masterText<>")"]],
-  {row,rows}];
+  {row,plan["Rows"]}];
  source="Off Statistics;\nSymbols fmEpsilon,fmImag,x"<>
    If[constants=!={},","<>StringRiffle[formText/@(constants/.rules),","],""]<>";\nCF fmRat;\nPolyRatFun fmRat;\nL Result="<>
    If[strings==={},"0",StringRiffle[strings,"+"]]<>";\n.sort\nPolyRatFun fmRat(expand,fmEpsilon,"<>ToString[expansionDepth]<> ");\n.sort\nPolyRatFun;\nid fmRat(x?)=x;\nif (count(fmEpsilon,1)>"<>ToString[order]<>") discard;\n.sort\nFormat Mathematica;\n#write <result.out> \"%E\",Result\n.end\n";

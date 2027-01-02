@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'src/python'))
@@ -33,6 +34,14 @@ def main():
         except (ValueError, KeyError, SyntaxError):
             return True
     checks['heavy_bridge_retained'] = entry.graph_reason(graph, policy) == 'retained_1LPI'
+    boundary = dict(policy, zero_boundary_vertices=[['phi', 'H', 'phi']])
+    compiled = entry.boundary_vertices(boundary)
+    checks['nonempty_boundary_at_limit'] = entry.graph_reason(
+        graph, dict(boundary, max_zero_vertices=2), zero=compiled) == 'retained_1LPI'
+    checks['nonempty_boundary_above_limit'] = entry.graph_reason(
+        graph, boundary, zero=compiled) == 'excluded_boundary_vertex_order'
+    with patch.object(entry, 'sorted', side_effect=AssertionError('unexpected vertex sort'), create=True):
+        checks['empty_policy_skips_vertex_sort'] = entry.graph_reason(graph, policy) == 'retained_1LPI'
     one_pi = dict(policy, matching_object='1PI')
     entry.validate_policy(one_pi)
     checks['one_pi_excludes_heavy_bridge'] = entry.graph_reason(graph, one_pi) == 'excluded_propagator_bridge'
@@ -76,6 +85,16 @@ def main():
     checks['cancelled_groups_have_witness'] = not reps and report['groups'][0]['summed_symmetry_factor'] == '0' and len(report['groups'][0]['members']) == 2
     with tempfile.TemporaryDirectory(prefix='fm2-contract-') as temporary:
         directory = Path(temporary)
+        fixture = directory / 'two-graphs.yaml'
+        fixture.touch()
+        with patch.object(entry, 'stream_graphs', return_value=iter([graph, light])), \
+                patch.object(entry, 'boundary_vertices', wraps=entry.boundary_vertices) as compile_once:
+            stats = entry.select_graphs({'source': fixture, 'output_directory': directory,
+                                         'policy': boundary})['statistics']
+            checks['boundary_compiled_once_per_batch'] = compile_once.call_count == 1 and stats['all'] == 2
+            checks['boundary_decision_ledger'] = [
+                json.loads(row)['decision'] for row in (directory/'graph-decisions.jsonl').read_text().splitlines()
+            ] == ['excluded_boundary_vertex_order', 'excluded_boundary_vertex_order']
         def run(request):
             request = dict(request, response_file=str(directory/'response.json'))
             path = directory/'request.json'; path.write_text(json.dumps(request))

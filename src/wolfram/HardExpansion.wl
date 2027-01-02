@@ -1,15 +1,24 @@
 (* Loaded in FeAmMatch2`Private`. FORM performs polynomial expansion and truncation. *)
 ClearAll[linearMomentumQ, scalarDot, expandScalarProducts];
-linearMomentumQ[x_,vectors_List]:=TrueQ[Expand[x-Total[(Coefficient[Expand[x],#]*#)&/@vectors]]===0]&&
- AllTrue[Coefficient[Expand[x],#]&/@vectors,NumberQ];
-scalarDot[a_,b_,vectors_List]:=Expand[Total[Flatten[Table[
- Coefficient[Expand[a],u]*Coefficient[Expand[b],v]*(SP@@Sort[{u,v}]),{u,vectors},{v,vectors}]]]];
+linearMomentumQ[x_,vectors_List]:=Module[{expanded=Expand[x],c},
+ c=Coefficient[expanded,#]&/@vectors;
+ AllTrue[c,NumberQ]&&TrueQ[Expand[expanded-Total[c vectors]]===0]
+];
+scalarDot[a_,b_,vectors_List]:=Module[{components,left,right},
+ If[a===0||b===0,Return[0]];
+ components[x_]:=Select[Table[{u,Coefficient[x,u]},{u,vectors}],Last[#]=!=0&];
+ left=components[Expand[a]];right=If[a===b,left,components[Expand[b]]];
+ Expand[Total[Flatten[Table[
+  u[[2]] v[[2]] (SP@@Sort[{First[u],First[v]}]),{u,left},{v,right}]]]]
+];
 expandScalarProducts[x_,vectors_List]:=x/.SP[a_,b_]:>scalarDot[a,b,vectors];
 
 HardExpand[expression_,loops_List,external_List,heavy_List,light_List,order_Integer,config_Association]:=Catch[Module[
  {expr=expression,vectors,dens,num,slots,scalars,rules,back,td=Unique["hardWeight"],baseKeys={},
-  d,mom,m,width,lp,ep,route,key,base,delta,series,source,job,result,pieces={},aliases={},
-  massScales,sps,loop1,loop2,reflection,encoded},
+  d,mom,m,width,lp,ep,route,key,base,delta,series,source,job,result,pieces={},
+  sps,loop1,loop2,reflection,encoded,cap=Lookup[config,"MomentumCap",order],pd,discard},
+ If[!IntegerQ[cap]||cap<0||cap>order,Return[fail["MomentumCap","The momentum cap must lie between zero and the total Taylor order."]]];
+ pd=If[cap<order,Unique["momentumWeight"],1];
  If[Length[loops]>2||order<0||Length[DeleteDuplicates[Join[loops,external]]]!=Length[Join[loops,external]],Return[fail["HardMomenta","Declare zero to two distinct loop momenta and disjoint external vectors."]]];
  If[Intersection[heavy,light]=!={},Return[fail["HardMasses","Heavy and light masses overlap."]]];
  If[!AllTrue[Join[loops,external],Head[#]===Symbol&],Return[fail["HardMomenta","Momenta must be symbols."]]];
@@ -28,7 +37,7 @@ HardExpand[expression_,loops_List,external_List,heavy_List,light_List,order_Inte
  sps=DeleteDuplicates[Cases[num,_SP,{0,Infinity}]];
  If[!AllTrue[sps,Length[#]===2&&AllTrue[List@@#,linearMomentumQ[#,vectors]&]&],Return[fail["HardNumerator","Scalar products must use numeric linear momenta."]]];
  num=expandScalarProducts[num,vectors];
- num=num/.sp_SP:>td^Count[List@@sp,Alternatives@@external]*sp;
+ num=num/.sp_SP:>(td pd)^Count[List@@sp,Alternatives@@external]*sp;
  num=num/.Thread[light->(td*light)];
  Do[
   {mom,m,width}=List@@d;
@@ -42,29 +51,33 @@ HardExpand[expression_,loops_List,external_List,heavy_List,light_List,order_Inte
   If[route===0,base=-1/m^2,
    If[!MemberQ[baseKeys,key],AppendTo[baseKeys,key]];
    base=Symbol["fmBase"<>ToString[First[FirstPosition[baseKeys,key]]]]];
-  delta=2 td scalarDot[lp,ep,vectors]+td^2(scalarDot[ep,ep,vectors]-If[MemberQ[light,m],m^2,0]);
+  delta=2 td pd scalarDot[lp,ep,vectors]+td^2(pd^2 scalarDot[ep,ep,vectors]-If[MemberQ[light,m],m^2,0]);
   (* Only assemble a geometric series here. FORM expands products and removes terms by weight. *)
-  series=base+Total[Table[(-delta)^j*base^(j+1),{j,1,order}]];
+  (* Each delta has combined Taylor and momentum degree at least two. *)
+  series=base+Total[Table[(-delta)^j*base^(j+1),{j,1,Floor[(order+cap)/2]}]];
   AppendTo[pieces,series],{d,dens}];
  (* Expand one distinct propagator at a time and discard excess Taylor weight
     between substitutions. Expanding their full product before truncation is
     exponentially expensive for independent off-shell external momenta. *)
- scalars=DeleteDuplicates[Cases[{num,pieces,baseKeys},x_Symbol/;!MemberQ[Join[vectors,slots,{SP,td}],x]&&!StringStartsQ[SymbolName[x],"fmBase"],Infinity]];
+ scalars=DeleteDuplicates[Cases[{num,pieces,baseKeys},x_Symbol/;!MemberQ[Join[vectors,slots,{SP,td,pd}],x]&&!StringStartsQ[SymbolName[x],"fmBase"],Infinity]];
  rules=Join[MapIndexed[#1->Symbol["fmV"<>ToString[First[#2]]]&,vectors],
   MapIndexed[#1->Symbol["fmC"<>ToString[First[#2]]]&,scalars],
-  MapIndexed[#1->Symbol["fmProp"<>ToString[First[#2]]]&,slots],{td->Symbol["fmWeight"]}];
+  MapIndexed[#1->Symbol["fmProp"<>ToString[First[#2]]]&,slots],{td->Symbol["fmWeight"]},
+  If[cap<order,{pd->Symbol["fmMomentum"]},{}]];
  back=rules/.Rule[x_,y_]:>Rule[Symbol["FeAmMatch2`FORM`"<>SymbolName[y]],x];
  encoded=formText[num/.rules];
  If[!StringQ[encoded],Return[fail["HardNumerator","Unsupported numerator or coefficient head."]]];
- source="Off Statistics;\nSymbols fmWeight,fmPower,fmImag"<>
+ discard="if (count(fmWeight,1)>"<>ToString[order]<>") discard;\n"<>
+   If[cap<order,"if (count(fmMomentum,1)>"<>ToString[cap]<>") discard;\n",""];
+ source="Off Statistics;\nSymbols fmWeight,fmPower,fmImag"<>If[cap<order,",fmMomentum",""]<>
   If[Length[scalars]>0,","<>StringRiffle[formText/@(scalars/.rules),","],""]<>
   If[Length[baseKeys]>0,","<>StringRiffle[Table["fmBase"<>ToString[i],{i,Length[baseKeys]}],","],""]<>";\n"<>
   If[Length[slots]>0,"Symbols "<>StringRiffle[formText/@(slots/.rules),","]<>";\n",""]<>
   If[Length[vectors]>0,"Vectors "<>StringRiffle[formText/@(vectors/.rules),","]<>";\n",""]<>
   "CF fmVD;\nL Result="<>encoded<>";\n.sort\n"<>
-  "if (count(fmWeight,1)>"<>ToString[order]<>") discard;\n"<>
-  StringJoin[MapThread["id "<>formText[#1/.rules]<>"="<>formText[#2/.rules]<>";\nif (count(fmWeight,1)>"<>ToString[order]<>") discard;\n.sort\n"&,{slots,pieces}]]<>
-  "id fmWeight=1;\n"<>
+  discard<>
+  StringJoin[MapThread["id "<>formText[#1/.rules]<>"="<>formText[#2/.rules]<>";\n"<>discard<>".sort\n"&,{slots,pieces}]]<>
+  "id fmWeight=1;\n"<>If[cap<order,"id fmMomentum=1;\n",""]<>
   StringJoin[MapIndexed["id fmBase"<>ToString[First[#2]]<>"^fmPower?pos_=fmVD("<>
    ToString[#1[[1]]]<>","<>formText[#1[[2]]/.rules]<>",fmPower);\n"&,baseKeys]]<>
   ".sort\nFormat Mathematica;\n#write <result.out> \"%E\",Result\n.end\n";

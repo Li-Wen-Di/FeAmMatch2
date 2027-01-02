@@ -37,6 +37,22 @@ Block[{FeAmMatch2`Private`$formTaskCache=<||>,FeAmMatch2`Private`$formExecutionS
  check["cache_records_only_current_execution",FeAmMatch2`Private`$formExecutionStats["Hits"]===1&&FeAmMatch2`Private`$formExecutionStats["Executed"]===5];
 ];
 check["cache_scope_exits_with_run",!AssociationQ[FeAmMatch2`Private`$formTaskCache]];
+probe=(1+SP[q,p]+SP[p,p]) Den[q+p,m,0] Den[q,MM,0];
+unbounded=HardExpand[probe,{q},{p},{MM},{m},4,cfg];
+projected=unbounded["Expression"]/.sp_SP:>s^Count[List@@sp,p] sp;
+Do[
+ bounded=HardExpand[probe,{q},{p},{MM},{m},4,Join[cfg,<|"MomentumCap"->cap|>]];
+ check["form_momentum_cap_"<>ToString[cap],AssociationQ[bounded]&&
+  Expand[bounded["Expression"]-oldCut[projected,s,cap]]===0&&
+  Coefficient[bounded["Expression"],m,4]=!=0],{cap,{0,2,4}}];
+check["reject_invalid_momentum_cap",FailureQ[HardExpand[probe,{q},{p},{MM},{m},4,Join[cfg,<|"MomentumCap"->5|>]]]];
+ready=Table[<|"Stage"->"amplitudes_generated","Index"->i|>,{i,3}];
+dispatch=FeAmMatch2`Private`runGenerationBatches;
+check["pipeline_cached_order",dispatch[ready,"test",Function[{item,i},{item["Index"],i}]]==={{1,1},{2,2},{3,3}}];
+seen={};
+failed=dispatch[ready,"test",Function[{item,i},AppendTo[seen,i];If[i===2,Failure["probe",<||>],item]]];
+check["pipeline_consumer_failure_stops_batch",FailureQ[failed]&&seen==={1,2}];
+check["pipeline_empty",dispatch[{},"test",Function[{item,i},Abort[]]]==={}];
 integrals=VacuumIntegral[4,MM]+VacuumIntegral[5,NN]+VacuumIntegral[5,MM]+VacuumIntegral[2,2,2,MM,MM,MM];
 serial=ReduceVacuumIntegrals[integrals,Join[cfg,<|"FORMWorkers"->1|>]];
 Block[{FeAmMatch2`Private`$formTaskCache=<||>,FeAmMatch2`Private`$formExecutionStats=<||>},
@@ -49,5 +65,46 @@ Block[{FeAmMatch2`Private`$formTaskCache=<||>,FeAmMatch2`Private`$formExecutionS
   Lookup[FeAmMatch2`Private`$formExecutionStats,"Hits",0]===1];
 ];
 
-Export[out<>"/report.json",<|"passed"->And@@Values[checks],"checks"->checks,"scope"->"Exact polynomial/series projection, bounded differentiated multi-field substitution, exact-D FORM recurrence and same-run cache integrity/invalidation; full two-loop coefficients checked separately."|>,"RawJSON"];
+(* Compare contractions against the direct OPITeR path before any D expansion. *)
+Block[{FeAmMatch2`Private`$formTaskCache=<||>,FeAmMatch2`Private`$formExecutionStats=<||>,
+       FeAmMatch2`Private`$formAssetDigestCache=<||>},
+ compareTensor[poly_,loops_,ext_]:=Module[{direct,templated},
+  direct=ReduceVacuumTensor[poly,loops,ext,cfg];
+  templated=Block[{FeAmMatch2`Private`$useTensorTemplates=True},ReduceVacuumTensor[poly,loops,ext,cfg]];
+  AssociationQ[direct]&&AssociationQ[templated]&&direct["Rank"]===templated["Rank"]&&
+   Together[Expand[direct["Expression"]-templated["Expression"]]]===0];
+ check["projector_repeated_legs",compareTensor[1+SP[q,p]+SP[q,p]^2+SP[q,p]^4/MM^2,{q},{p}]];
+ before=Lookup[FeAmMatch2`Private`$formExecutionStats,"Executed",0];
+ reused=Block[{FeAmMatch2`Private`$useTensorTemplates=True},
+  ReduceVacuumTensor[3 SP[q,p] SP[q,k],{q},{p,k},cfg]];
+ check["projector_reuse",AssociationQ[reused]&&Length[reused["Jobs"]]===1&&
+   FeAmMatch2`Private`$formExecutionStats["Executed"]===before&&
+   Together[reused["Expression"]-3 SP[q,q] SP[k,p]/D]===0];
+ spectator=Block[{FeAmMatch2`Private`$useTensorTemplates=True},
+  ReduceVacuumTensor[SP[q,r] SP[r,p]^2,{q,r},{p},cfg]];
+ check["spectator_loop_scalar_prefactor",FeAmMatch2`Private`$formExecutionStats["Executed"]===before&&
+   Together[spectator["Expression"]-SP[q,r] SP[r,r] SP[p,p]/D]===0];
+ check["projector_two_loops",compareTensor[
+   SP[q,r] SP[p,q] SP[r,k]+SP[p,q]^2 SP[k,r]^2+SP[r,k]^3 SP[q,p]+
+   SP[q,p] SP[r,k] SP[q,k] SP[r,p]+SP[q,p]^3+5 SP[q,k]^3 SP[r,p]+SP[q,r] SP[r,k]^4,{q,r},{p,k}]];
+ check["projector_odd_ranks",compareTensor[SP[p,r] SP[q,p]^2+SP[q,k],{q,r},{p,k}]];
+ check["projector_higher_rank_fallback",compareTensor[SP[q,p]^6,{q},{p}]];
+];
+canonVI=FeAmMatch2`Private`canonicalVacuum;
+perms=(VacuumIntegral@@Flatten[Transpose[#]]&/@Permutations[{{1,MM},{2,0},{3,0}}]);
+check["sunset_permutation_pairs",Length[DeleteDuplicates[canonVI/@perms]]===1&&MemberQ[perms,canonVI[First[perms]]]];
+check["sunset_exact_permutation",Together[ReduceVacuumIntegrals[Total[perms],cfg]["Expression"]-
+  6 ReduceVacuumIntegrals[canonVI[First[perms]],cfg]["Expression"]]===0];
+check["scaleless_boundary_only",canonVI[VacuumIntegral[-1,2,3,MM,0,MM]]===0&&
+  canonVI[VacuumIntegral[0,2,3,MM,0,MM]]===0&&canonVI[VacuumIntegral[0,2,3,0,MM,MM]]=!=0];
+Block[{FeAmMatch2`Private`$scalarParseCache=<||>},
+ check["parser_distinguishes_substitutions",ParseScalarExpression["p",{FeAmMatch2`Model`p->k}]===k&&
+  ParseScalarExpression["p",{FeAmMatch2`Model`p->0}]===0&&ParseScalarExpression["p",{FeAmMatch2`Model`p->k}]===k&&
+  FailureQ[ParseScalarExpression["p;"]]&&Length[FeAmMatch2`Private`$scalarParseCache]===2]];
+check["sparse_scalar_products",Expand[FeAmMatch2`Private`scalarDot[p-2 q,p+3 q,{q,r,k,p}]-
+  (SP[p,p]+SP[p,q]-6 SP[q,q])]===0];
+check["laurent_depth_without_masters",FeAmMatch2`Private`laurentPlanData[1/ep^2,<||>,ep,0]["MinimumOverall"]===-2];
+check["laurent_depth_with_products",FeAmMatch2`Private`laurentPlanData[
+  ep a1^2+a2/ep^2,<|a1-><|"MinimumOrder"->-1|>,a2-><|"MinimumOrder"->-2|>|>,ep,0]["MinimumOverall"]===-4];
+Export[out<>"/report.json",<|"passed"->And@@Values[checks],"checks"->checks,"scope"->"Exact projection, field substitution, tensor templates, scalar parsing, Laurent budgets, FORM recurrence and cache integrity. Full matching coefficients checked separately."|>,"RawJSON"];
 Exit[If[And@@Values[checks],0,1]];

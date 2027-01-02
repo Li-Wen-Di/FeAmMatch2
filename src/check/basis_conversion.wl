@@ -14,6 +14,15 @@ expected=Normal[Series[{am+am^2 ac,al-am ab+4am al ac,av-5al ab+10al^2 ac},{h,0,
 check["independent_analytic_field_map",AssociationQ[result]&&And@@Thread[Factor/@(({pm,pl,pc}/.result["Rules"])-expected)==0]];
 check["all_local_responses_reconstructed",AssociationQ[result]&&result["Residuals"]==={}];
 
+(* The same complete Green action expressed using dZ instead of Z.
+   Tree projection is exercised separately in tests/physics-consistency.wls. *)
+kineticWC=eft["WilsonCoefficients"][[2]];
+affine=LoadEFTModel[Join[eft,<|"Lagrangian"->(eft["Lagrangian"]/.kineticWC->1+kineticWC)|>]];
+affineRules=Map[If[First[#]===kineticWC,kineticWC->(Last[#]-1),#]&,rules];
+affineResult=ApplyBasisConversion[DeriveBasisConversion[affine,physical,<|"Loops"->2,"LoopSymbol"->h|>],affineRules];
+check["kinetic_offset_invariant_through_two_loops",AssociationQ[affineResult]&&
+ AllTrue[Expand[(Last/@affineResult["Rules"])-(Last/@result["Rules"])],#===0&]];
+
 (* Exercise the loop-dependent mass cutoff with a custom loop symbol and a soft coupling. *)
 spec=<|"LoopSymbol"->ell,"Loops"->2,"MaxDimension"->6,"ParameterWeights"-><|kap->1|>|>;
 probe=Sum[ell^j ml^(2 k),{j,0,2},{k,0,5}];
@@ -31,14 +40,20 @@ Do[
 check["threshold_only_promotes_mass_squares",
  Expand[FeAmMatch2`Private`physicalWeightCut[ell (kap^4+ml^2 kap^2+ml^4 kap^2),spec,{ml},4]-ell ml^2 kap^2]===0];
 check["soft_one_loop_final_order",FeAmMatch2`Private`physicalWeightCut[ell ml^2,Join[spec,<|"Loops"->1|>],{ml},6]===0];
-softMap=Join[spec,<|"Schema"->"feammatch2.physical-coefficient-map.v2",
+softMap=FeAmMatch2`Private`sealCoefficientMap[Join[spec,<|"Schema"->"feammatch2.physical-coefficient-map.v3",
+ "TaskIdentity"->"test","GreenBasisIdentity"->"test-basis","Tadpole"->"MSbar",
  "BasisConversionCounting"->"EFTSoftMass","ConversionMaxDimension"->6,"LightMasses"->{ml},
  "GreenPrecisionCorrections"->{gc->ell ml^2},"LoopCoefficientInputs"->{g1->{gc,1}},
- "PhysicalDimensions"-><|pc->6|>,"Rules"->{pc->ell g1}|>];
+ "PhysicalDimensions"-><|pc->6|>,"Rules"->{pc->ell g1}|>],{gc->ell}];
 check["reject_v1_map",FailureQ[ReconstructPhysicalCoefficients[Join[softMap,<|"Schema"->"feammatch2.physical-coefficient-map.v1"|>],{gc->ell}]]];
 check["reject_extended_map",FailureQ[ReconstructPhysicalCoefficients[Join[softMap,<|"ConversionMaxDimension"->10|>],{gc->ell}]]];
 check["reject_higher_dim_inputs",FailureQ[ReconstructPhysicalCoefficients[Join[softMap,<|"HigherDimGreenInputs"->{g2->1}|>],{gc->ell}]]];
 check["soft_map_restores_precision",Expand[(pc/.ReconstructPhysicalCoefficients[softMap,{gc->ell}])-ell (1+ml^2)]===0];
+check["conversion_input_includes_reserve",GreenRulesForConversion[softMap,{gc->ell},"test"]==={gc->ell+ell ml^2}];
+check["invalid_green_input_rejected",FailureQ[GreenRulesForConversion[softMap,$Failed]]];
+Do[With[{broken=FeAmMatch2`Private`sealCoefficientMap[Join[softMap,<|"GreenPrecisionCorrections"->Last[pair]|>],{gc->ell}]},
+ check["reject_invalid_reserve_"<>First[pair],FailureQ[GreenRulesForConversion[broken,{gc->ell}]]]],
+ {pair,{{"malformed",None},{"missing",{}},{"duplicate",{gc->0,gc->1}},{"wrong_symbol",{unrelated->1}}}}];
 check["missing_soft_mode_rejected",FailureQ[ReconstructPhysicalCoefficients[KeyDrop[softMap,"BasisConversionCounting"],{gc->ell}]]];
 ibpAction=With[{field=f},eft["Lagrangian"]/.HoldPattern[field^3 ScalarJet[field,{a_,a_}]]:>-3field^2 ScalarJet[field,{a}]^2];
 ibp=LoadEFTModel[Join[eft,<|"Lagrangian"->ibpAction|>]];

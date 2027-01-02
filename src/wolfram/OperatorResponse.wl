@@ -1,5 +1,5 @@
 (* Exact local vertices and data-driven off-shell coefficient responses. *)
-ClearAll[localMonomialMomentum,canonicalLocalMomentumCache,canonicalLocalMomentum,localMonomialVertex,independentExternalMomenta,canonicalMomentumPolynomial,scalarResponseRows];
+ClearAll[localMonomialMomentum,canonicalLocalMomentumCache,canonicalLocalMomentum,localMonomialVertex,independentExternalMomenta,canonicalMomentumPolynomial];
 localMonomialMomentum[row_Association,external_List,momenta_List]:=Catch[Module[{jets=row["Jets"],different,types,assignments,choices,weight,labels,labelPairs,result=0,map},
  If[Sort[row["Fields"]]=!=Sort[external],Throw[0,"FM2TheoryStage"]];
  different=Select[Range[Length[jets]],jets[[#,2]]=!={}&];
@@ -46,7 +46,16 @@ canonicalMomentumPolynomial[expr_,momenta_List]:=Catch[Module[{replacement,resul
  expandScalarProducts[result,Most[momenta]]//Expand
 ],"FM2TheoryStage"];
 
-BuildOperatorResponses[eft_Association]:=Catch[Module[{terms,coefficients,channels,rows={},matrix={},known={},momenta,vertex,variables,parts,powers,value,response,names,rank},
+responseCoefficient[polynomial_,row_]:=If[row["Variables"]==={},polynomial,
+ Fold[Coefficient[#1,First[#2],Last[#2]]&,polynomial,Transpose[{row["Variables"],row["Powers"]}]]];
+
+actionResponseValues[eft_,action_,rows_]:=Module[{local=scalarActionTheory[eft,action]},
+ If[FailureQ[local],Return[local]];
+ Table[With[{momenta=row["Momenta"]},
+  responseCoefficient[canonicalMomentumPolynomial[ScalarLocalVertex[local,row["ExternalFields"],momenta],momenta],row]],{row,rows}]
+];
+
+BuildOperatorResponses[eft_Association]:=Catch[Module[{terms,coefficients,channels,rows={},matrix={},known={},momenta,vertex,variables,parts,powers,value,response,rank},
  If[Lookup[eft,"Kind",""]=!="EFT",Throw[fail["EFTObject","Load an EFT Green action before constructing responses."],"FM2TheoryStage"]];
  terms=eft["Terms"];coefficients=eft["WilsonCoefficients"];
  channels=DeleteDuplicates[Sort[#]&/@Select[Lookup[terms,"Fields"],Length[#]>0&]];
@@ -70,7 +79,7 @@ CheckLinearDependence[eft_Association]:=Catch[Module[{response=BuildOperatorResp
   "Coefficients"->response["Coefficients"],"NullSpace"->response["NullSpace"],"Response"->response|>
 ],"FM2TheoryStage"];
 
-SolveExactSystem[matrix_List,rhs_List,variables_List]:=Catch[Module[{rank,augmented,indices={},selected={},solution,residuals,trial},
+SolveExactSystem[matrix_List,rhs_List,variables_List]:=Catch[Module[{rank,indices={},selected={},solution,residuals,trial},
  If[Length[matrix]=!=Length[rhs]||!AllTrue[matrix,Length[#]===Length[variables]&],Throw[fail["ResponseShape","Matrix, right-hand side and coefficient counts differ."],"FM2TheoryStage"]];
  If[matrix==={},Throw[fail["ResponseRank","No response equations were provided."],"FM2TheoryStage"]];
  rank=MatrixRank[matrix];

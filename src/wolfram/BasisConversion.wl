@@ -121,7 +121,7 @@ solveScalarTransformation[equations_List,physical_List,fieldVariables_List,cache
 
 applyBasisConversionExact[conversion_Association,rules_List]:=Catch[Module[
  {green=conversion["Green"],physical=conversion["Physical"],request=conversion["Request"],fields,t,h,loops,maxWeight,maxDeg,
-  weighted,weightedTerms,leading,normal,action,target,coeffs,known,physicalValues,newVariables,active,correction,candidates,fieldVars,delta,
+  weighted,weightedTerms,leading,normal,action,target,coeffs,known,physicalValues,newVariables,active,correction,candidates,fieldVars,
   rawShifts,solvedShifts,action0,linearVar,knownW,knownByLoop,varPart,fieldAccum,physAccum,fieldVarsN,newVarsN,trialField,trialPhys,exprN,equations,sol,deltaSolved,
   matrixCache,fieldMaps={},reports={},desired,residual},
  fields=green["FieldSymbols"];t=Unique["eftWeight"];h=request["LoopSymbol"];loops=request["Loops"];
@@ -148,7 +148,6 @@ applyBasisConversionExact[conversion_Association,rules_List]:=Catch[Module[
   correction=Total[MapThread[#1 D[target,coeffs[[#2]]]&,{newVariables,active}]];
   candidates=If[w===0,{},conversion["Candidates"][w]];fieldVars=DeleteDuplicates[Lookup[candidates,"Variable",{}]];
   rawShifts=Association[Table[f->Total[(#["Variable"]#["Expression"]&/@Select[candidates,#["Field"]===f&])],{f,fields}]];
-  delta=Table[f->(f+t^w rawShifts[f]),{f,fields}];
   (* At fixed weight w, delta^(w) enters linearly through the w=0 action only.
      Solving order by order in h keeps every linear system purely tree-level in its matrix. *)
   action0=Coefficient[action,t,0];
@@ -233,6 +232,16 @@ physicalWeightCut[expr_,spec_,light_List,dim_Integer]:=Module[
  scaledPolynomialCut[value/.KeyValueMap[#1->rho^#2 #1&,weights],rho,budget]
 ];
 
+(* A formal map specializes zero entries and stores model-specific precision
+   corrections. Bind both the input coefficients and the complete map. *)
+coefficientDigest[expr_]:=Block[{$Context="Global`",$ContextPath={"System`","Global`","FeAmMatch2`"}},
+ Hash[ToString[expr,InputForm,PageWidth->Infinity],"SHA256","HexString"]];
+sealCoefficientMap[map_,green_]:=Module[{payload},
+ payload=Join[KeyDrop[map,{"MapDigest","GreenDigest"}],
+   <|"GreenDigest"->coefficientDigest[SortBy[green,First]]|>];
+ Append[payload,"MapDigest"->coefficientDigest[payload]]
+];
+
 (* Export the symbolic map and the additional Green precision used by it. *)
 physicalCoefficientMap[physical_,basis_,greenRules_,workingRules_,task_]:=Module[
  {h=modelSymbol["h"],loops,formal,placeholders,userInputs={},light,targetRules,usedPlaceholders},
@@ -247,7 +256,9 @@ physicalCoefficientMap[physical_,basis_,greenRules_,workingRules_,task_]:=Module
    {n,0,loops}],
   {rule,formal}];
  light=Lookup[Select[task["UV"]["Fields"],#["Role"]==="light"&],"Mass",{}];
- <|"Schema"->"feammatch2.physical-coefficient-map.v2",
+ sealCoefficientMap[<|"Schema"->"feammatch2.physical-coefficient-map.v3",
+   "TaskIdentity"->task["Identity"],"GreenBasisIdentity"->task["EFT"]["Identity"],
+   "Tadpole"->task["Request"]["Tadpole"],
    "BasisConversionCounting"->"EFTSoftMass",
    "Rules"->targetRules,"LoopCoefficientInputs"->userInputs,
    "GreenPrecisionCorrections"->MapThread[First[#1]->Expand[Last[#2]-Last[#1]]&,{greenRules,workingRules}],
@@ -255,21 +266,40 @@ physicalCoefficientMap[physical_,basis_,greenRules_,workingRules_,task_]:=Module
    "ConversionMaxDimension"->task["Request"]["MaxDimension"],
    "LoopSymbol"->h,"Loops"->loops,"MaxDimension"->task["Request"]["MaxDimension"],
    "LightMasses"->light,"ParameterWeights"->task["Request"]["ParameterWeights"],
-   "PhysicalDimensions"->Association[Table[c->(4-basis["Parameters"][c]["Dimension"]),{c,basis["WilsonCoefficients"]}]]|>
+   "PhysicalDimensions"->Association[Table[c->(4-basis["Parameters"][c]["Dimension"]),{c,basis["WilsonCoefficients"]}]]|>,greenRules]
 ];
 
-ReconstructPhysicalCoefficients[map_Association,green_List]:=Module[
- {working,inputs,h,loops,dims,source,needed},
- If[Lookup[map,"Schema",None]=!="feammatch2.physical-coefficient-map.v2"||
+GreenRulesForConversion[map_Association,green_List,expectedTask_:Automatic]:=Module[
+ {source,needed,corrections},
+ If[Lookup[map,"Schema",None]=!="feammatch2.physical-coefficient-map.v3"||
+    !AllTrue[{"TaskIdentity","GreenBasisIdentity","Tadpole","GreenDigest","MapDigest"},StringQ[Lookup[map,#,None]]&]||
     Lookup[map,"BasisConversionCounting",None]=!="EFTSoftMass"||
     Lookup[map,"ConversionMaxDimension",None]=!=map["MaxDimension"]||
     AnyTrue[{"HigherDimGreenInputs","HigherDimGreenBasis","HigherDimPhysicalBasis"},Lookup[map,#,{}]=!={}&]||
     !MatchQ[green,{___Rule}],
-  Return[fail["CoefficientMap","Supply a v2 soft-mass map at MaxDimension and its Green rules. Regenerate older maps."]]];
- source=Association[green];needed=First/@map["GreenPrecisionCorrections"];
+  Return[fail["CoefficientMap","Supply a bound v3 soft-mass map at MaxDimension and its Green rules. Regenerate older maps."]]];
+ If[expectedTask=!=Automatic&&expectedTask=!=map["TaskIdentity"],
+  Return[fail["CoefficientMapTask","The map belongs to a different matching task."]]];
+ If[coefficientDigest[KeyDrop[map,"MapDigest"]]=!=map["MapDigest"],
+  Return[fail["CoefficientMapIntegrity","The map or its matching metadata have changed. Regenerate the map."]]];
+ If[coefficientDigest[SortBy[green,First]]=!=map["GreenDigest"],
+  Return[fail["CoefficientMapGreen","The Green coefficients do not belong to this map. Use the unmodified rules from the same task."]]];
+ corrections=Lookup[map,"GreenPrecisionCorrections",None];
+ If[!MatchQ[corrections,{___Rule}],
+  Return[fail["CoefficientMap","Expected Green precision corrections as coefficient rules."]]];
+ source=Association[green];needed=First/@corrections;
  If[Sort[Keys[source]]=!=Sort[needed]||Length[green]=!=Length[needed],
   Return[fail["CoefficientMap","Green coefficient symbols do not match the physical coefficient map."]]];
- working=Association[(First[#]->(source[First[#]]+Last[#]))& /@ map["GreenPrecisionCorrections"]];
+ (* Keep the canonical order of the map even if the input list was reordered. *)
+ (First[#]->(source[First[#]]+Last[#]))& /@ corrections
+];
+GreenRulesForConversion[___]:=fail["CoefficientMap","Supply a v3 map and the target-order Green rules from the same run."];
+
+ReconstructPhysicalCoefficients[map_Association,green_List,expectedTask_:Automatic]:=Module[
+ {working,inputs,h,loops,dims},
+ working=GreenRulesForConversion[map,green,expectedTask];
+ If[FailureQ[working],Return[working]];
+ working=Association[working];
  h=map["LoopSymbol"];loops=map["Loops"];
  inputs=Map[Function[rule,With[{sourceSpec=Last[rule]},
    First[rule]->Coefficient[Expand[working[sourceSpec[[1]]]],h,sourceSpec[[2]]]]],map["LoopCoefficientInputs"]];

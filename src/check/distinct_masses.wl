@@ -16,7 +16,8 @@ task=CreateMatchingTask[uv,eft,<|"Loops"->1|>];If[FailureQ[task],Print[task//Ful
 wc=eft["WilsonCoefficients"];rules=Table[c->Switch[SymbolName[c],"mx2",massA^2,"my2",massB^2,"zx"|"zy",1,"lx",testU,"lxy",testV,"ly",testW,_,0],{c,wc}];
 directions=Table[If[MemberQ[{"mx2","my2","lx","lxy","ly","c60","c61","c62","c63"},SymbolName[c]],c->Symbol["FM2MassDirection`"<>SymbolName[c]],Nothing],{c,wc}];
 procs=Select[PlanMatching[task]["tasks"],#["loops"]===1&];
-r=FeAmMatch2`Private`diagramEFTCounterterms[task,eft,rules,procs,out<>"/local",Join[cfg,<|"MaxCouplingWeight"->2,"PoleDirections"->directions|>]];
+Get[root<>"/src/check/support/GenerationWorkers.wl"];
+r=withCheckWorkers[cfg,FeAmMatch2`Private`diagramEFTCounterterms[task,eft,rules,procs,out<>"/local",Join[cfg,<|"MaxCouplingWeight"->2,"PoleDirections"->directions|>]]];
 If[FailureQ[r],Print[r//FullForm];Exit[1]];
 e=FeAmMatch2`Model`eps;v=-((eft["Lagrangian"]/.rules)/.ScalarJet[_,_]->0);
 dv=-Total[MapThread[#1 D[eft["Lagrangian"],#2]&,{Last/@directions,First/@directions}]]/.ScalarJet[_,_]->0;

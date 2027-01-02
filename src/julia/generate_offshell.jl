@@ -6,7 +6,42 @@ using SHA
 include("jsonutil.jl")
 include("feamgen_offshell_adapter.jl")
 
-function generate_offshell(path::String, model_paths::Vector{String})
+elapsed_seconds(started) = (time_ns() - started) / 1e9
+
+# FeAmGen.readin_model uses only the UFO, model_name and unitary_gauge.
+# Keep just the last read-only model per process. Never reuse card-specific data.
+mutable struct WorkerModelCache
+    key::Union{Nothing,Tuple{String,String,Bool,Vector{Tuple{String,Vector{UInt8}}}}}
+    model::Union{Nothing,FeAmGen.Model}
+end
+WorkerModelCache() = WorkerModelCache(nothing, nothing)
+
+function worker_model(input, paths, cache::WorkerModelCache)
+    name = input["model_name"]::String
+    index = findfirst(isfile, joinpath.(paths, name, "object_library.py"))
+    index === nothing && error("Missing local UFO for $name")
+    root = realpath(joinpath(paths[index], name))
+    sources = [(f, sha256(read(joinpath(root,f)))) for f in readdir(root) if endswith(f,".py")]
+    key = (root, name, input["unitary_gauge"]::Bool, sources)
+    if cache.key == key
+        return cache.model::FeAmGen.Model, true
+    end
+    sys = FeAmGen.pyimport("sys")
+    modules = FeAmGen.PyDict(getproperty(sys, "modules"))
+    for k in String[k for k in keys(modules)]
+        if k == name || startswith(k, name * ".")
+            delete!(modules, k)
+        end
+    end
+    FeAmGen.pyimport("importlib").invalidate_caches()
+    model = FeAmGen.readin_model(input; model_paths=paths)
+    cache.model = model
+    cache.key = key
+    return model, false
+end
+
+function generate_offshell(path::String, model_paths::Vector{String},
+                           cache=WorkerModelCache(), stats=Dict{String,Any}())
     empty!(FeAmGen.FM2_SCALAR_ZERO_EXTERNAL)
     input = YAML.load_file(path)
     if get(get(input, "fm2_graph_policy", Dict()), "zero_external_momenta", false)
@@ -18,7 +53,12 @@ function generate_offshell(path::String, model_paths::Vector{String})
         end
     end
     dir = dirname(path)
-    model = FeAmGen.readin_model(input; model_paths=model_paths)
+    stats["TaskID"] = input["fm2_helper_task_id"]
+    started = time_ns()
+    model, reused = worker_model(input, model_paths, cache)
+    stats["ModelSeconds"] = elapsed_seconds(started)
+    stats["ModelReused"] = reused
+    started = time_ns()
     FeAmGen.generate_QGRAF_model(model; dir=dir)
     if get(input, "fm2_include_local_contacts", false)
         # QGRAF generation handles low-degree vertices through the external
@@ -34,6 +74,8 @@ function generate_offshell(path::String, model_paths::Vector{String})
     end
     FeAmGen.logging_model(model; dir=dir)
     FeAmGen.generate_Feynman_diagram(model, input; dir=dir)
+    stats["QGRAFSeconds"] = elapsed_seconds(started)
+    started = time_ns()
     # Preserve the raw enumeration without keeping a second copy while
     # FeAmGen's input name is reused for the selected representatives.
     mv(joinpath(dir,"qgraf_out.dat"),joinpath(dir,"graphs.yaml");force=true)
@@ -57,11 +99,15 @@ function generate_offshell(path::String, model_paths::Vector{String})
     graphs = Dict{Any,Any}("FeynmanDiagrams" => selected)
     YAML.write_file(joinpath(dir,"qgraf_out.dat"), graphs)
     println("FM2_AMPLITUDE_REPRESENTATIVES: $(length(selected))")
+    stats["SelectionSeconds"] = elapsed_seconds(started)
+    stats["AmplitudeSeconds"] = 0.0
     if isempty(selected)
         println("FM2_OFFSHELL_GENERATION_COMPLETE_EMPTY")
         return false
     end
+    started = time_ns()
     generate_amplitude_with_cache(model, input, dir)
+    stats["AmplitudeSeconds"] = elapsed_seconds(started)
     println("FM2_OFFSHELL_GENERATION_COMPLETE")
     return true
 end

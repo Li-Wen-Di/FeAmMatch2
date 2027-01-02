@@ -2,8 +2,19 @@
 ClearAll[modelSymbol];
 modelSymbol[name_String]:=Symbol["FeAmMatch2`Model`"<>StringReplace[name,"_"->"$u"]];
 
-ParseScalarExpression[text_String,atomRules_List:{}]:=Catch[Module[
- {tokens,pos=1,parseSum,parseProduct,parseUnary,parsePower,parseAtom,peek,take,expect,token,args,value},
+(* Graphs in one batch share denominators and coupling definitions. The
+   external substitutions are part of the key, including zero momenta. *)
+ParseScalarExpression[text_String,atomRules_List:{}]:=Module[{key,value},
+ If[!AssociationQ[$scalarParseCache],Return[parseScalarText[text,atomRules]]];
+ key={text,atomRules};
+ If[KeyExistsQ[$scalarParseCache,key],Return[$scalarParseCache[key]]];
+ value=parseScalarText[text,atomRules];
+ If[!FailureQ[value]&&Length[$scalarParseCache]<4096,AssociateTo[$scalarParseCache,key->value]];
+ value
+];
+
+parseScalarText[text_String,atomRules_List]:=Catch[Module[
+ {tokens,pos=1,parseSum,parseProduct,parseUnary,parsePower,parseAtom,peek,take,expect,value},
  tokens=StringCases[text,RegularExpression["[A-Za-z][A-Za-z0-9_]*|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?|\\*\\*|[+*/^(),-]"]];
  If[StringJoin[tokens]=!=StringReplace[text,WhitespaceCharacter..->""],Return[fail["ExpressionSyntax","Unrecognized expression token."]]];
  peek[]:=If[pos<=Length[tokens],tokens[[pos]],"END"];

@@ -111,9 +111,12 @@ finishFORMJob[job_,result_]:=Module[
  If[StringContainsQ[job["Source"],"#write <result.out>"]&&!FileExistsQ[output],
   Return[Failure["Output",<|"MessageTemplate"->"FORM did not write the declared output.","Directory"->dir|>]]];
  If[StringQ[key]&&FileExistsQ[output],
+  If[TrueQ[Lookup[result,"Restored",False]],
+   AssociateTo[manifest,"Cache"->"verified_intermediate"],
+   stageIntermediate["FORM",key,dir]];
   AssociateTo[$formTaskCache,key-><|"Manifest"->manifest,"OutputSHA256"->toolHash[output]|>]];
  seconds=N[AbsoluteTime[]-started];
- formStatsAdd["Executed",1];formStatsAdd["ProcessSeconds",result["ProcessSeconds"]];
+ formStatsAdd[If[TrueQ[Lookup[result,"Restored",False]],"Hits","Executed"],1];formStatsAdd["ProcessSeconds",result["ProcessSeconds"]];
  formStatsAdd["FinalizationSeconds",seconds];
  formStatsAdd["ExecutionSeconds",job["PreparationSeconds"]+result["ProcessSeconds"]+seconds];
  manifest
@@ -131,6 +134,9 @@ runFORMBatch[requests_List,workers_Integer]:=Catch[Module[
    formStatsAdd["PreparationSeconds",N[AbsoluteTime[]-prepared["PreparationStarted"]]];
    AssociateTo[aliases,index->pending[key]];Continue[]];
   job=stageFORMJob[prepared];If[FailureQ[job],Throw[job,"FM2FORMBatch"]];
+  If[StringQ[key]&&restoreIntermediate["FORM",key,job["Directory"]],
+   results[[index]]=finishFORMJob[job,<|"ExitCode"->0,"ProcessSeconds"->0.,"Restored"->True|>];
+   Continue[]];
   If[StringQ[key],AssociateTo[pending,key->index]];
   AppendTo[indices,index];AppendTo[staged,job],
   {index,Length[requests]}];

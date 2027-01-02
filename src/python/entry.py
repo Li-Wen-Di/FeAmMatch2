@@ -3,7 +3,6 @@ import argparse
 import ast
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import shutil
@@ -30,7 +29,11 @@ def artifact(path):
     return {'path': str(Path(path).resolve()), 'sha256': sha(path)}
 
 
-def graph_reason(graph, policy):
+def boundary_vertices(policy):
+    return {tuple(sorted(fields)) for fields in policy['zero_boundary_vertices']}
+
+
+def graph_reason(graph, policy, *, zero=None):
     vertices = {v['vertex_index'] for v in graph['vertices']}
     if not vertices:
         raise ValueError('Graph has no vertices')
@@ -55,8 +58,9 @@ def graph_reason(graph, policy):
         raise ValueError('Disconnected graph')
     if any(e['field'] in policy.get('external_only_fields', []) for e in edges):
         return 'excluded_auxiliary_internal_line'
-    zero = {tuple(sorted(v)) for v in policy['zero_boundary_vertices']}
-    if sum(tuple(sorted(v['fields'])) in zero for v in graph['vertices']) > policy['max_zero_vertices']:
+    if zero is None:
+        zero = boundary_vertices(policy)
+    if zero and sum(tuple(sorted(v['fields'])) in zero for v in graph['vertices']) > policy['max_zero_vertices']:
         return 'excluded_boundary_vertex_order'
     for cut, edge in enumerate(edges):
         if edge['birth_index'] not in vertices or edge['death_index'] not in vertices:
@@ -154,6 +158,7 @@ def stream_graphs(path):
 
 def select_graphs(request):
     policy = request['policy']; validate_policy(policy)
+    zero = boundary_vertices(policy)
     directory = Path(request['output_directory']); source = Path(request['source'])
     counts = {}; total = selected_count = 0
     ledger = directory / 'graph-decisions.jsonl'
@@ -162,7 +167,7 @@ def select_graphs(request):
             nonlocal total, selected_count
             for graph in stream_graphs(source):
                 total += 1
-                reason = graph_reason(graph, policy)
+                reason = graph_reason(graph, policy, zero=zero)
                 counts[reason] = counts.get(reason, 0) + 1
                 weight = Fraction(graph.get('sign', 1))*Fraction(str(graph['symmetry_factor']))
                 log.write(json.dumps({'diagram_index': graph['diagram_index'], 'decision': reason,

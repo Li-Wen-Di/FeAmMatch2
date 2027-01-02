@@ -14,6 +14,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = ROOT / "packages"
 RECEIPT = ROOT / ".toolchain-check.local.json"
+RUN_KEYS = {"JuliaWorkers", "FORMWorkers", "ReuseIntermediates"}
 ENVIRONMENT = {
     "WolframExecutable": "FEAMMATCH2_WOLFRAM",
     "JuliaExecutable": "FEAMMATCH2_JULIA",
@@ -56,8 +57,8 @@ def read_config():
         if not isinstance(tools, dict) or set(tools) - set(ENVIRONMENT):
             raise ValueError("Unexpected key in the [tools] table.")
         run = parsed.get("run", {})
-        if not isinstance(run, dict) or set(run) - {"JuliaWorkers", "FORMWorkers"}:
-            raise ValueError("The [run] table accepts JuliaWorkers and FORMWorkers.")
+        if not isinstance(run, dict) or set(run) - RUN_KEYS:
+            raise ValueError("The [run] table accepts JuliaWorkers, FORMWorkers and ReuseIntermediates.")
         data = tools | run
     if not isinstance(data, dict):
         raise ValueError(f"Expected a configuration object in {path}")
@@ -71,7 +72,9 @@ def executable(value):
 
 def inspect_environment(require_abc=True):
     file, settings = read_config()
-    resolved = {k: v for k, v in settings.items() if k in {"JuliaWorkers", "FORMWorkers"}}
+    resolved = {k: v for k, v in settings.items() if k in RUN_KEYS}
+    if "ReuseIntermediates" in resolved and type(resolved["ReuseIntermediates"]) is not bool:
+        raise ValueError("ReuseIntermediates must be a boolean.")
     rows = []
     valid = True
     for key, variable in ENVIRONMENT.items():

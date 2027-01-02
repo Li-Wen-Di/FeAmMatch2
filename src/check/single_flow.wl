@@ -10,11 +10,13 @@ record["preset_model_entry_rejected",FailureQ[RunMatching["old-model.json",out<>
 bad=CreateMatchingTask[task["UV"],task["EFT"],<|"MatchingBackend"->"ExplicitEFTAudit"|>];record["removed_backend_request_rejected",FailureQ[bad]&&First[bad]==="RequestKeys"];
 bad=CreateMatchingTask[task["UV"],task["EFT"],<|"UnknownOption"->True|>];record["unknown_request_not_silently_ignored",FailureQ[bad]&&First[bad]==="RequestKeys"];
 oldCall=ComputeTheoryAmplitudes[task,"EFT",1,out<>"/eft",cfg];record["removed_EFT_graph_signature_has_no_implementation",Head[oldCall]===ComputeTheoryAmplitudes&&!DirectoryQ[out<>"/eft"]];
-odd=CreateMatchingTask[root<>"/src/check/fixtures/odd-legs/UV.wl",root<>"/src/check/fixtures/odd-legs/EFTGreen.wl",<|"Loops"->1|>];
+odd=CreateMatchingTask[root<>"/src/check/fixtures/odd-legs/UV.wl",root<>"/src/check/fixtures/odd-legs/EFTGreen.wl",<|"Loops"->1,"ParameterWeights"-><|"g3"->1|>|>];
 eft=odd["EFT"];f=First[eft["FieldSymbols"]];mass=First[Select[odd["UV"]["Fields"],#["Role"]==="light"&]]["Mass"];
 rules=Table[c->Switch[SymbolName[c],"z",1,"c2",mass^2,"c3",oddA,"c4",oddB,_,0],{c,eft["WilsonCoefficients"]}];
 procs=Select[PlanMatching[odd]["tasks"],#["loops"]===1&];
-r=FeAmMatch2`Private`diagramEFTCounterterms[odd,eft,rules,procs,out<>"/odd",Join[cfg,<|"MaxCouplingWeight"->2|>]];If[FailureQ[r],Print[r//FullForm];Exit[1]];
+Get[root<>"/src/check/support/GenerationWorkers.wl"];
+r=withCheckWorkers[cfg,FeAmMatch2`Private`diagramEFTCounterterms[odd,eft,rules,procs,out<>"/odd",Join[cfg,<|"MaxCouplingWeight"->2|>]]];
+If[FailureQ[r],Print[r//FullForm];Exit[1]];
 v=-((eft["Lagrangian"]/.rules)/.ScalarJet[_,_]->0);e=FeAmMatch2`Model`eps;
 expected=FeAmMatch2`Private`actionTheoryChannels[eft,D[v,{f,2}]^2/(4e),r["Channels"]];
 res=Factor/@Table[r["Channels"][k]["Expression"]-expected[k]["Expression"],{k,Keys[expected]}];
@@ -27,5 +29,12 @@ cleanTxt=If[AssociationQ[cleanRun],StringJoin[Import[out<>"/clean-export/"<>#,"T
 record["clean_export_strips_internal_contexts",AssociationQ[cleanRun]&&!StringContainsQ[cleanTxt,{"FeAmMatch2`Input","FeAmMatch2`Physical","FeAmMatch2`Model","FeAmMatch2`Conversion","FeAmMatch2`Higher","Global`"}]];
 cleanRT=If[AssociationQ[cleanRun],ReconstructPhysicalCoefficients[Get[out<>"/clean-export/physical/coefficient-map.wl"],Get[out<>"/clean-export/green/coefficients.wl"]],$Failed];
 record["clean_export_disk_roundtrip",AssociationQ[cleanRun]&&ListQ[cleanRT]&&AllTrue[MapThread[Simplify[Last[#1]-Last[#2]]&,{Get[out<>"/clean-export/physical/coefficients.wl"],cleanRT}],#===0&]];
+If[AssociationQ[cleanRun],
+ record["tree_conversion_inputs_returned",ListQ[cleanRun["GreenRulesForConversion"]]&&
+   First/@cleanRun["GreenRulesForConversion"]===First/@cleanRun["GreenRules"]&&
+   AllTrue[Expand[(Last/@cleanRun["GreenRulesForConversion"])-(Last/@cleanRun["GreenRules"])],#===0&]];
+ cleanAudit=Import[out<>"/clean-export/run-report.json","RawJSON"]["Matching"];
+ cleanMap=Get[out<>"/clean-export/physical/coefficient-map.wl"];
+ record["report_binds_clean_output",AllTrue[{"GreenDigest","MapDigest"},StringQ[cleanAudit[#]]&&cleanAudit[#]===cleanMap[#]&]]];
 Export[out<>"/report.json",<|"passed"->And@@Values[checks],"checks"->checks,"scope"->"Single public workflow, removed interfaces/selector, clean symbol export, and independent odd local poles; no complete odd two-loop claim."|>,"RawJSON"];
 Exit[If[And@@Values[checks],0,1]];

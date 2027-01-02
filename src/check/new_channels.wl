@@ -4,7 +4,11 @@ checks=<||>;check[n_,c_]:=(AssociateTo[checks,n->TrueQ[c]];Print[n," : ",checks[
 Do[
  uv=LoadUVModel[root<>"/src/check/fixtures/"<>name<>"/UV.wl"];eft=LoadEFTModel[root<>"/src/check/fixtures/"<>name<>"/EFTGreen.wl"];
  check[name<>"_inputs",AssociationQ[uv]&&AssociationQ[eft]];
- task=CreateMatchingTask[uv,eft,<|"Loops"->2|>];plan=PlanMatching[task];check[name<>"_plan",AssociationQ[plan]];
+ (* Both fixtures deliberately supply just the tree channels. Heavy loops
+    can also induce pure x^4 / y^4 vertices or an odd light tadpole. *)
+ weights=If[name==="odd-legs",<|"g3"->1|>,<||>];
+ check[name<>"_incomplete_loop_channels",MatchQ[PlanMatching[CreateMatchingTask[uv,eft,<|"Loops"->2,"ParameterWeights"->weights|>]],Failure["MissingGreenChannel",_]]];
+ task=CreateMatchingTask[uv,eft,<|"Loops"->0,"ParameterWeights"->weights|>];plan=PlanMatching[task];check[name<>"_plan",AssociationQ[plan]];
  tree=MatchTheoryTree[task];Put[tree,out<>"/"<>name<>"-tree.wl"];check[name<>"_tree",AssociationQ[tree]&&tree["Residuals"]==={}];
  sym[s_]:=SelectFirst[Keys[uv["Parameters"]],SymbolName[#]===s&];
  coef[s_]:=SelectFirst[eft["WilsonCoefficients"],SymbolName[#]===s&]/.tree["Rules"];

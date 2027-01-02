@@ -91,9 +91,12 @@ runMatchingInWorkspace[task_,out_,config_]:=Module[
   status=timedStage["PublishResults",publishMatchResults[work,out]];
   If[FailureQ[status],result=status,
    published=Association[(#->toolHash[FileNameJoin[{out,#}]])& /@ $resultFiles];
-   AssociateTo[result,"Directory"->out]],
+   AssociateTo[result,"Directory"->out];publishIntermediates[]],
   If[!FailureQ[result],result=fail["MatchingRun","The matching run returned an invalid result."]]];
  keep=TrueQ[Lookup[config,"KeepWork",False]];
+ AssociateTo[report,"IntegrationsStartedWithGenerationPending"->$overlappedIntegrations];
+ AssociateTo[report,"IntermediateCache"->Join[<|"Enabled"->StringQ[$cacheRoot],
+   "JuliaWorkers"->$generationWorkerCount,"FORMWorkers"->Lookup[config,"FORMWorkers",1]|>,$cacheStats]];
  retained=keep||FailureQ[result];
  AssociateTo[report,{"Status"->If[FailureQ[result],"failed","complete"],"EndTime"->DateString["ISODateTime"],
   "ElapsedSeconds"->N[AbsoluteTime[]-$performanceStarted],"FORM"->$formExecutionStats,

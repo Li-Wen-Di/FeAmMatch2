@@ -7,9 +7,16 @@ laurentValuation[x_,e_]:=Module[{n,d},
  Min[First/@CoefficientRules[n,{e}]]-Min[First/@CoefficientRules[d,{e}]]
 ];
 
-PlanLaurentPrecision[expression_,definitions_Association,e_Symbol,target_Integer:0]:=Catch[Module[
+PlanLaurentPrecision[expression_,definitions_Association,e_Symbol,target_Integer:0]:=Module[
+ {data=laurentPlanData[expression,definitions,e,target]},
+ If[FailureQ[data],data,data["Budget"]]
+];
+
+(* Keep the expensive coefficient decomposition and its overall pole bound
+   for the compiler without adding symbolic rows to the public budget. *)
+laurentPlanData[expression_,definitions_Association,e_Symbol,target_Integer]:=Catch[Module[
  {integrals=Keys[definitions],slots,polynomial,terms,requests=<||>,evidence={},powers,coefficient,
-  valuation,minimums,required,available,issues={},entry},
+  valuation,minimums,required,available,issues={},entry,minimumOverall=0,masterOrder},
  If[!AllTrue[Values[definitions],AssociationQ[#]&&IntegerQ[Lookup[#,"MinimumOrder",Missing[]]]&],Return[fail["PrecisionDefinitions","Every integral needs an integer MinimumOrder."]]];
  slots=Table[Unique["precisionIntegral"],Length[integrals]];
  polynomial=Expand[expression/.Thread[integrals->slots]];
@@ -19,10 +26,12 @@ PlanLaurentPrecision[expression_,definitions_Association,e_Symbol,target_Integer
  Do[
   powers=First[term];coefficient=Last[term];
   valuation=laurentValuation[coefficient,e];If[FailureQ[valuation],Throw[valuation,"LaurentPrecisionStage"]];
+  masterOrder=Total[powers*minimums];
+  minimumOverall=Min[minimumOverall,valuation+masterOrder];
   Do[If[powers[[i]]>0,
-   required=target-valuation-Total[powers*minimums]+minimums[[i]];
+   required=target-valuation-masterOrder+minimums[[i]];
    entry=<|"Integral"->ToString[integrals[[i]],InputForm],"RequiredOrder"->required,
-     "CoefficientMinimumOrder"->valuation,"OtherFactorMinimumOrder"->Total[powers*minimums]-minimums[[i]],"TargetOrder"->target|>;
+     "CoefficientMinimumOrder"->valuation,"OtherFactorMinimumOrder"->masterOrder-minimums[[i]],"TargetOrder"->target|>;
    AppendTo[evidence,entry];
    AssociateTo[requests,ToString[integrals[[i]],InputForm]->Max[required,Lookup[requests,ToString[integrals[[i]],InputForm],-Infinity]]]],
    {i,Length[integrals]}],{term,terms}];
@@ -31,6 +40,7 @@ PlanLaurentPrecision[expression_,definitions_Association,e_Symbol,target_Integer
   available=Lookup[definitions[integrals[[i]]],"AvailableOrder",Infinity];
   If[!MissingQ[required]&&available<required,AppendTo[issues,<|"Integral"->ToString[integrals[[i]],InputForm],"RequiredOrder"->required,"AvailableOrder"->available|>]],
   {i,Length[integrals]}];
- <|"Schema"->"feammatch2.laurent-budget.v1","Status"->If[issues==={},"precision_sufficient","precision_insufficient"],
-   "Requests"->requests,"Derivation"->evidence,"Gaps"->issues|>
+ <|"Rows"->terms,"MinimumOverall"->minimumOverall,
+   "Budget"-><|"Schema"->"feammatch2.laurent-budget.v1","Status"->If[issues==={},"precision_sufficient","precision_insufficient"],
+   "Requests"->requests,"Derivation"->evidence,"Gaps"->issues|>|>
 ],"LaurentPrecisionStage"];
