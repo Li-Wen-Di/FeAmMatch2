@@ -2,7 +2,17 @@
 
 ## Tools and configuration
 
-Run the commands in the [quick start](../README.md) from the source directory. In `config.toml`, a nonempty entry takes priority over the corresponding environment variable. Executable discovery then searches the usual commands on `PATH`. A Mathematica package entry identifies its root directory.
+Run the commands in the [quick start](../README.md) from the repository root.
+The shell scripts launch `FEAMMATCH2_PYTHON` if set and nonempty, otherwise
+`python3` from `PATH`. This interpreter must be able to read the configuration
+before `PythonExecutable` takes effect. For TOML, use Python 3.11+ or install
+`tomli` in the Python 3.9/3.10 environment that starts the scripts.
+
+Set `FM2_TOOLCHAIN` to select another TOML or legacy JSON file. For each tool,
+a nonempty entry in the selected file takes precedence over the corresponding
+environment variable. The resolver then tries executable discovery where
+available. Set `FEAMMATCH2_PYTHON` and `PythonExecutable` to the same path
+if you want a single interpreter for startup and runtime.
 
 | Key | Environment variable | Expected value |
 |---|---|---|
@@ -15,7 +25,19 @@ Run the commands in the [quick start](../README.md) from the source directory. I
 | `FeynRulesDirectory` | `FEYNRULES_DIRECTORY` | Directory containing `FeynRules.m` |
 | `ABC4EFTDirectory` | `FEAMMATCH2_ABC4EFT` | Directory containing `Kernel/init.m` |
 
-The launch scripts start the configuration reader using `FEAMMATCH2_PYTHON` or `python3` from `PATH`. Set `FM2_TOOLCHAIN` to select another TOML or legacy JSON configuration file. If TFORM is unspecified, FeAmGen uses serial FORM. A user-supplied physical basis bypasses ABC4EFT in the Wolfram interface. The paper examples use ABC4EFT.
+If TFORM is unspecified, FeAmGen uses serial FORM.
+
+- `bash check-env.sh` validates configuration values, resolves executable paths
+  and checks the FeynRules and ABC4EFT entry files. An unrelated executable can
+  pass this check. Use `bash check-env.sh --json` to inspect the resolved
+  paths on standard output. Diagnostics go to standard error in this mode.
+- `bash build.sh` runs the environment check, prepares the bundled assets and
+  Julia environment, then runs the full toolchain check, including runtime probes.
+- Both commands require ABC4EFT, as do the automatic physical bases in both
+  examples. For a custom Wolfram task with an explicit physical basis, matching
+  skips automatic basis generation. If you use this interface without ABC4EFT,
+  omit `ABC4EFTDirectory` and set `"RequireABC4EFT" -> False` in the
+  [toolchain check](#custom-models).
 
 The reference versions are Julia 1.10.12, FORM 5.0.2, QGRAF 4.0.5,
 [FeynRules 2.3.49](https://github.com/FeynRules/FeynRules/tree/b3357d64ac3dfa3de97d7536dcff5ba92d04f086)
@@ -189,12 +211,42 @@ Internal computations isolate UV, EFT and physical-basis symbols in hashed conte
 while the four published `.wl` result files strip internal contexts to clean symbols
 and pass an automatic `ReconstructPhysicalCoefficients` round-trip check before
 publication. Apply the Green rules to the original Green action. Apply the physical
-rules to the `Lagrangian` field of the physical basis file. The conversion can also
-be replayed without generating diagrams:
+rules to the `Lagrangian` field of the physical basis file.
+
+A run writes `"Status": "running"` before matching. On success it publishes the
+four files and records their SHA-256 hashes in `PublishedResultFiles` with
+`"Status": "complete"`. A failed run can leave a `"failed"` report alongside
+older coefficients. An interrupted kernel can leave the status at `"running"`.
+Check the command's exit status and the report for the intended run before
+loading files. A failure before matching starts can leave the previous report
+untouched.
+
+To replay a completed run from the repository root, set `out` to the directory
+that contains its report. Use `"results-example1/"` for the [custom output example](../README.md#quick-start). The shell assignment to `FM2_OUTPUT` applies
+only to that command. The following code uses the default directory:
 
 ```wolfram
-map = Get["output/physical/coefficient-map.wl"];
-green = Get["output/green/coefficients.wl"];
+Get["src/wolfram/FeAmMatch2.wl"];
+out = "example/example1/output/";
+report = Import[out <> "run-report.json", "RawJSON"];
+If[AssociationQ[report] && report["Status"] === "complete",
+  green = Get[out <> "green/coefficients.wl"];
+  map = Get[out <> "physical/coefficient-map.wl"];
+  greenForConversion = GreenRulesForConversion[map, green];
+  physical = ReconstructPhysicalCoefficients[map, green],
+  Print["No completed run in ", out]; Abort[]
+];
+```
+
+The repository ships four reference `.wl` files per example without a run
+report. To replay those files in a clean checkout, use the following code.
+Only skip the report check for known reference files.
+
+```wolfram
+Get["src/wolfram/FeAmMatch2.wl"];
+out = "example/example1/output/";
+green = Get[out <> "green/coefficients.wl"];
+map = Get[out <> "physical/coefficient-map.wl"];
 greenForConversion = GreenRulesForConversion[map, green];
 physical = ReconstructPhysicalCoefficients[map, green];
 ```
@@ -399,6 +451,18 @@ the script creates a temporary directory.
 bash src/check/run.sh "$(mktemp -d /tmp/fm2-check-XXXXXXXX)"
 ```
 
+The RGE, map-binding and Green precision tests read `example/example1/output/`
+and `example/example2/output/` by default. Wait for both runs to finish.
+The map-binding test requires any existing report to have status `complete`
+and matching task and coefficient digests. If a default run failed, rerun it
+successfully or point the suite at a completed pair. To test custom outputs,
+pass both directories explicitly. `FM2_OUTPUT` alone does not select the test inputs.
+
+```bash
+FM2_RESULT_1="$PWD/results-example1" FM2_RESULT_2="$PWD/results-example2" \
+  bash src/check/run.sh
+```
+
 The runner resolves the toolchain, checks Julia worker reuse and the Python
 helper contracts, then runs the Wolfram physics tests and the fixtures under
 `src/check/`. The latter cover planning, generation queues, additional scalar
@@ -409,20 +473,22 @@ and a separate `report.json` in each Wolfram check's subdirectory.
 ### Individual Wolfram checks
 
 The following commands assume `FEAMMATCH2_WOLFRAM` points to the kernel.
-The standard suite includes all six checks below.
+The standard suite includes all six checks below. FeAmMatch2 launches batch
+kernels with `-pacletreadonly` to avoid intermittent crashes on exit observed
+with Wolfram 14.3 on Apple silicon. Install required paclets before running
+these commands. This flag applies only to the launched kernel.
 
 ```bash
-"$FEAMMATCH2_WOLFRAM" -script tests/cache-and-poles.wls
-"$FEAMMATCH2_WOLFRAM" -script tests/physics-consistency.wls
-"$FEAMMATCH2_WOLFRAM" -script tests/soft-interactions.wls
-"$FEAMMATCH2_WOLFRAM" -script tests/soft-mass-rge.wls
-"$FEAMMATCH2_WOLFRAM" -script tests/map-binding.wls
-"$FEAMMATCH2_WOLFRAM" -script tests/green-precision.wls
+"$FEAMMATCH2_WOLFRAM" -pacletreadonly -script tests/cache-and-poles.wls
+"$FEAMMATCH2_WOLFRAM" -pacletreadonly -script tests/physics-consistency.wls
+"$FEAMMATCH2_WOLFRAM" -pacletreadonly -script tests/soft-interactions.wls
+"$FEAMMATCH2_WOLFRAM" -pacletreadonly -script tests/soft-mass-rge.wls
+"$FEAMMATCH2_WOLFRAM" -pacletreadonly -script tests/map-binding.wls
+"$FEAMMATCH2_WOLFRAM" -pacletreadonly -script tests/green-precision.wls
 ```
 
-The RGE, map and Green precision tests use the supplied example outputs by default. Set
-`FM2_RESULT_1` and `FM2_RESULT_2` to two fresh output directories to test
-a new pair. For the precision test, set `FM2_EVIDENCE_1` and `FM2_EVIDENCE_2`
+Use the same `FM2_RESULT_1` and `FM2_RESULT_2` settings as in the standard suite.
+For the precision test, set `FM2_EVIDENCE_1` and `FM2_EVIDENCE_2`
 to the respective retained `loop-evidence.wl` files to compare all six inputs
 at each loop order against the finite terms before truncation.
 
@@ -435,9 +501,12 @@ the two paths below with the output directories that contain `run-report.json`.
   export FM2_RESULT_1="$PWD/results-example1"
   export FM2_RESULT_2="$PWD/results-example2"
   evidence() {
-    python3 -c 'import json, pathlib, sys
+    "${FEAMMATCH2_PYTHON:-python3}" -c 'import json, pathlib, sys
 out = pathlib.Path(sys.argv[1])
-work = json.loads((out / "run-report.json").read_text())["WorkDirectory"]
+report = json.loads((out / "run-report.json").read_text())
+if report.get("Status") != "complete":
+    sys.exit(f"No completed run in {out}")
+work = report.get("WorkDirectory")
 if not work:
     sys.exit("Rerun with FM2_KEEP_WORK=1 to retain loop evidence.")
 print(pathlib.Path(work) / "loop-evidence.wl")' "$1"
@@ -445,7 +514,7 @@ print(pathlib.Path(work) / "loop-evidence.wl")' "$1"
   FM2_EVIDENCE_1="$(evidence "$FM2_RESULT_1")"
   FM2_EVIDENCE_2="$(evidence "$FM2_RESULT_2")"
   export FM2_EVIDENCE_1 FM2_EVIDENCE_2
-  "$FEAMMATCH2_WOLFRAM" -script tests/green-precision.wls
+  "$FEAMMATCH2_WOLFRAM" -pacletreadonly -script tests/green-precision.wls
 )
 ```
 
@@ -461,7 +530,7 @@ commands. The subshell keeps this setting local to the test.
   set -e
   export FM2_OUTPUT="$(mktemp -d /tmp/fm2-regression-XXXXXX)/example1"
   FM2_KEEP_WORK=1 bash example/example1/run.sh
-  "$FEAMMATCH2_WOLFRAM" -script tests/counterterm-omissions.wls
+  "$FEAMMATCH2_WOLFRAM" -pacletreadonly -script tests/counterterm-omissions.wls
 )
 ```
 
@@ -472,9 +541,13 @@ local file with `Get`. Set `out` to the example output directory.
 Get["src/wolfram/FeAmMatch2.wl"];
 out = "results-example1";
 report = Import[FileNameJoin[{out, "run-report.json"}], "RawJSON"];
-file = FileNameJoin[{report["WorkDirectory"], "loop-evidence.wl"}];
-two = Get[file];
-one = two["OneLoop"];
+If[AssociationQ[report] && report["Status"] === "complete" &&
+   StringQ[report["WorkDirectory"]],
+  file = FileNameJoin[{report["WorkDirectory"], "loop-evidence.wl"}];
+  two = Get[file];
+  one = two["OneLoop"],
+  Print["A completed run with FM2_KEEP_WORK=1 is required."]; Abort[]
+];
 ```
 
 When the two-loop result shares the one-loop pole and UV renormalization

@@ -153,6 +153,12 @@ def configured_tools():
     return json.loads(os.environ["FM2_RESOLVED_TOOLCHAIN"])
 
 
+def kernel_script(config, script):
+    # Batch kernels only need installed paclets. Avoid background paclet
+    # updates racing with kernel shutdown on macOS ARM (Wolfram 14.3).
+    return [config["WolframExecutable"], "-pacletreadonly", "-script", str(script)]
+
+
 def run_example(example):
     request = json.loads((example / "input" / "request.json").read_text())
     config, rows, valid = inspect_environment(request.get("PhysicalBasis", "Automatic") == "Automatic")
@@ -162,7 +168,7 @@ def run_example(example):
     out = Path(os.environ.get("FM2_OUTPUT", example / "output")).expanduser().absolute()
     os.environ.update(FM2_EXAMPLE_DIR=str(example), FM2_OUTPUT=str(out),
                       FM2_RESOLVED_TOOLCHAIN=json.dumps(config), FM2_TOOLCHAIN_RECEIPT=str(RECEIPT))
-    cmd = [config["WolframExecutable"], "-script", str(ROOT / "src" / "wolfram" / "run-example.wls")]
+    cmd = kernel_script(config, ROOT / "src" / "wolfram" / "run-example.wls")
     os.execv(cmd[0], cmd)
 
 
@@ -192,8 +198,8 @@ def main(args):
                        env=env, check=True)
     elif action == "verify":
         env = os.environ | {"FM2_TOOLCHAIN_RECEIPT": str(RECEIPT)}
-        subprocess.run([config["WolframExecutable"], "-script",
-                        str(ROOT / "src" / "wolfram" / "check-toolchain.wls")], env=env, check=True)
+        subprocess.run(kernel_script(config, ROOT / "src" / "wolfram" / "check-toolchain.wls"),
+                       env=env, check=True)
     else:
         raise ValueError(f"Unknown command: {action}")
     return 0

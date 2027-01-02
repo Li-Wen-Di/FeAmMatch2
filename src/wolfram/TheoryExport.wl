@@ -104,7 +104,7 @@ exportTheoryUFONew[theory_Association,directory_String,configuration_Association
  (* Wolfram source literals must use InputForm, not UTF-8 JSON byte strings. *)
  script="FR$Parallel=False;\nSymbol[\"FeynRules`Commutator\"];Symbol[\"FeynRules`MatrixSymbol\"];\n$FeynRulesPath="<>ToString[config["FeynRulesDirectory"],InputForm,CharacterEncoding->"ASCII"]<>";\nSetDirectory[$FeynRulesPath];Get[\"FeynRules.m\"];\nLoadModel["<>ToString[FileNameJoin[{out,"Theory.fr"}],InputForm,CharacterEncoding->"ASCII"]<>"];\nWriteUFO[Ltot,Output->"<>ToString[ufo,InputForm,CharacterEncoding->"ASCII"]<>"];\nIf[FileExistsQ["<>ToString[FileNameJoin[{ufo,"vertices.py"}],InputForm,CharacterEncoding->"ASCII"]<>"],Print[\"FM2_ACTION_UFO_SUCCESS\"];Exit[0],Exit[2]];\n";
  Export[FileNameJoin[{out,"export-ufo.wls"}],StringReplace[script,"\\/"->"/"],"Text"];
- job=runExternal[{config["WolframExecutable"],"-script",FileNameJoin[{out,"export-ufo.wls"}]},out,"feynrules"];If[FailureQ[job],Throw[job,"FM2TheoryStage"]];
+ job=runExternal[kernelScript[config["WolframExecutable"],FileNameJoin[{out,"export-ufo.wls"}]],out,"feynrules"];If[FailureQ[job],Throw[job,"FM2TheoryStage"]];
  If[!StringContainsQ[job["StandardOutput"],"FM2_ACTION_UFO_SUCCESS"],Throw[fail["TheoryUFO","FeynRules did not confirm action UFO output."],"FM2TheoryStage"]];
  completeLocalUFOContacts[theory,ufo,fieldAliases,parameterAliases];
  job=runPythonHelper["normalize-ufo",<|"directory"->ufo,"vertex_order_unit"->True,"merge_scalar_vertices"->True|>,Sort[FileNames["*.py",ufo]],out,"ufo-normalization",config];If[FailureQ[job],Throw[job,"FM2TheoryStage"]];

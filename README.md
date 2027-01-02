@@ -47,12 +47,12 @@ cd "/absolute/path/to/FeAmMatch2"
 | TFORM | Optional | 5.0.0 | `TFORMExecutable` | `FEAMMATCH2_TFORM` |
 | QGRAF | Required | 4.0.5 | `QGRAFExecutable` | `FEAMMATCH2_QGRAF` |
 | FeynRules | Required | 2.3.49 | `FeynRulesDirectory` | `FEYNRULES_DIRECTORY` |
-| ABC4EFT | Required for automatic physical bases | 1.1.0 | `ABC4EFTDirectory` | `FEAMMATCH2_ABC4EFT` |
+| ABC4EFT | Required by `check-env.sh`, `build.sh` and automatic physical bases | 1.1.0 | `ABC4EFTDirectory` | `FEAMMATCH2_ABC4EFT` |
 
 - **Bundled / managed components**: `FeAmGen 1.1.5` is installed automatically into the `packages/` Julia project by `build.sh`; `OPITeR` and `sunsetIBP.h` are distributed with the package.
-- **Resolution priority**: Nonempty entry in `config.toml` > corresponding environment variable > `PATH` (for executables).
+- **Tool resolution after startup**: A nonempty configuration entry takes precedence over the corresponding environment variable, followed by executable discovery.
 - Point `FeynRulesDirectory` to the directory containing `FeynRules.m`, and `ABC4EFTDirectory` to the directory containing `Kernel/init.m`.
-- If `TFORM` is left unset, FeAmGen falls back to serial `FORM`. Both bundled examples use automatic physical bases and therefore require ABC4EFT; custom workflows that supply an explicit physical basis do not require ABC4EFT.
+- If `TFORM` is left unset, FeAmGen falls back to serial `FORM`. Both bundled examples use ABC4EFT. An explicit physical basis bypasses ABC4EFT during matching, but the standard environment check and build still require it.
 
 ---
 
@@ -60,13 +60,15 @@ cd "/absolute/path/to/FeAmMatch2"
 
 ### 1. Configure and verify the environment
 
-Edit [config.toml](config.toml) in the package root with any paths that need to be specified (or set the corresponding environment variables), then run:
+The launch scripts use `FEAMMATCH2_PYTHON` if set and nonempty, otherwise `python3` on `PATH`, **before** reading [config.toml](config.toml). This interpreter needs Python 3.11+ or Python 3.9/3.10 with `tomli` to read TOML. If needed, run `export FEAMMATCH2_PYTHON=/absolute/path/to/python3` first. Setting `PythonExecutable` alone cannot change the interpreter that reads the configuration.
+
+Set tool paths in `config.toml` or via the environment variables above. To select another file, run `export FM2_TOOLCHAIN=/path/to/custom.toml`. Then run:
 
 ```bash
 bash check-env.sh
 ```
 
-If any dependency is missing or invalid, the output identifies the exact configuration key or environment variable to set. To use an alternate configuration file, set `FM2_TOOLCHAIN=/path/to/custom.toml`.
+`check-env.sh` checks configuration values, locates executables and looks for `FeynRules.m` and `Kernel/init.m`. It does not run the tools. Use the build step below to verify the toolchain at runtime.
 
 ### 2. Build the local environment
 
@@ -135,19 +137,23 @@ The hard expansion uses the UV light mass $m_L$. The physical basis conversion c
 | `physical/coefficients.wl` | Final physical-basis Wilson coefficients (`C1, C2, C3, ...`) |
 | `run-report.json` | Run status, model and toolchain fingerprints, stage timings, checks, and file index |
 
-To load the results in Wolfram Kernel and replay the physical-basis conversion from the Green-basis coefficients (using `example1`):
+After the example command exits successfully, check that `run-report.json` in the selected directory has `"Status": "complete"`. A running or failed job can leave older `.wl` files in place. The bundled reference files ship without a report.
+
+Start a fresh Wolfram Kernel in the repository root. For a new run of `example1`, use the default path below or set `out = "results-example1/";` if you used the `FM2_OUTPUT` example above. To replay the bundled reference files without running the example, see [Outputs and reconstruction](docs/REFERENCE.md#outputs-and-reconstruction).
 
 ```wolfram
 Get["src/wolfram/FeAmMatch2.wl"];
-
 out = "example/example1/output/";
-green = Get[out <> "green/coefficients.wl"];
-map = Get[out <> "physical/coefficient-map.wl"];
-greenForConversion = GreenRulesForConversion[map, green];
-physical = ReconstructPhysicalCoefficients[map, green];
-
-basis = Get[out <> "physical/basis.wl"];
-matchedLagrangian = basis["Lagrangian"] /. physical;
+report = Import[out <> "run-report.json", "RawJSON"];
+If[AssociationQ[report] && report["Status"] === "complete",
+  green = Get[out <> "green/coefficients.wl"];
+  map = Get[out <> "physical/coefficient-map.wl"];
+  greenForConversion = GreenRulesForConversion[map, green];
+  physical = ReconstructPhysicalCoefficients[map, green];
+  basis = Get[out <> "physical/basis.wl"];
+  matchedLagrangian = basis["Lagrangian"] /. physical,
+  Print["No completed run in ", out]; Abort[]
+];
 ```
 
 - Published `.wl` files use clean symbols directly (`M`, `mL`, `lambda0`, ..., `C1`, `C2`, `C3`, `h`, `mu`, `Clausen2`).
@@ -164,6 +170,11 @@ After the build, run the standard suite from the repository root.
 ```bash
 bash src/check/run.sh
 ```
+
+Wait until both examples finish before testing their outputs. The suite reads
+`example/example1/output/` and `example/example2/output/` by default. If you used
+custom directories, set [`FM2_RESULT_1` and `FM2_RESULT_2`](docs/REFERENCE.md#standard-suite)
+to the corresponding paths.
 
 The suite covers the toolchain helpers, graph generation, matching, pole
 checks and basis conversion. The counterterm omission test requires a

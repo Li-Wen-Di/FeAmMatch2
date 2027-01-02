@@ -41,7 +41,7 @@ queryABC4EFTTypes[eft_Association,types_List,directory_String,stem_String,config
   StringJoin[Table[type=Times@@MapThread[Power,{modelNames,row["Powers"]}] "D"^row["Derivatives"];
     "AppendTo[results,With[{wk=workingKey,dk=desymKey},TimeConstrained[ABC4EFT`GetBasisForType[Global`fmModel,"<>ToString[type,InputForm]<>",wk->True,dk->False],120,$Failed]]];\n",{row,types}]]<>
   "Put[results,"<>ToString[resultFile,InputForm]<>"];If[FreeQ[results,$Failed],Print[\"FM2_ABC_SUCCESS\"];Exit[0],Exit[2]];\n";
- Export[script,source,"Text"];job=runExternal[{wolfram,"-script",script},out,stem];If[FailureQ[job],Throw[job,"FM2TheoryStage"]];
+ Export[script,source,"Text"];job=runExternal[kernelScript[wolfram,script],out,stem];If[FailureQ[job],Throw[job,"FM2TheoryStage"]];
  If[!FileExistsQ[resultFile]||!StringContainsQ[job["StandardOutput"],"FM2_ABC_SUCCESS"],Throw[fail["ABCOutput","ABC4EFT did not confirm a complete basis result."],"FM2TheoryStage"]];
  raw=Get[resultFile];If[!ListQ[raw]||Length[raw]=!=Length[types],Throw[fail["ABCOutput","ABC4EFT basis result has the wrong number of types."],"FM2TheoryStage"]];
  Do[

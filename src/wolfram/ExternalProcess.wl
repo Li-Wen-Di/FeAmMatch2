@@ -1,4 +1,7 @@
 (* External process execution; physics lives in the stage modules. *)
+(* Child kernels read installed paclets without starting updates during short batch jobs. *)
+kernelScript[executable_,script_]:={executable,"-pacletreadonly","-script",script};
+
 processEnvironment[environment_List]:=Module[{inherited},
  inherited=Select[(#->Environment[#])&/@{"PATH","HOME","TMPDIR","JULIA_DEPOT_PATH","JULIA_LOAD_PATH","FEAMMATCH2_JULIA"},StringQ[Last[#]]&];
  Normal[Join[Association[inherited],Association[environment]]]
