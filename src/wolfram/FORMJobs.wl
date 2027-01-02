@@ -19,28 +19,28 @@ prepareFORMJob[source_String,config_Association]:=Catch[Module[
  {exe,root,job,assets,roAssets,paths,copyPaths,name,path,cacheActive,key,cached,output,valid,retain,exeHash,sourcePath,started=AbsoluteTime[]},
  exe=Lookup[config,"FORMExecutable",None];root=Lookup[config,"WorkingDirectory",None];
  If[!StringQ[exe]||!FileExistsQ[exe]||!StringQ[root],
-  Throw[fail["Configuration","Declare FORMExecutable and WorkingDirectory."],"FM2FORMPrepare"]];
+  Throw[fail["Configuration","Declare FORMExecutable and WorkingDirectory."],"FMFORMPrepare"]];
  exe=ExpandFileName[exe];exeHash=formAssetDigest[exe];
  assets=Lookup[config,"Assets",<||>];roAssets=Lookup[config,"ReadOnlyAssets",<||>];
  retain=TrueQ[Lookup[config,"RetainAssetCopies",True]];
- If[!AssociationQ[assets]||!AssociationQ[roAssets],Throw[fail["Assets","Assets must map safe local names to files or directories."],"FM2FORMPrepare"]];
+ If[!AssociationQ[assets]||!AssociationQ[roAssets],Throw[fail["Assets","Assets must map safe local names to files or directories."],"FMFORMPrepare"]];
  paths=<||>;copyPaths=<||>;
  Do[
   If[!StringQ[name]||name===""||name==="."||StringContainsQ[name,{"..","/","\\"}],
-   Throw[fail["Assets","Asset names must be local basenames."],"FM2FORMPrepare"]];
+   Throw[fail["Assets","Asset names must be local basenames."],"FMFORMPrepare"]];
   path=assets[name];
   If[!StringQ[path]||!FileExistsQ[path],
-   Throw[fail["Assets","A declared external asset does not exist."],"FM2FORMPrepare"]];
+   Throw[fail["Assets","A declared external asset does not exist."],"FMFORMPrepare"]];
   path=ExpandFileName[path];
   AssociateTo[paths,name-><|"source"->path,"sha256"->formAssetDigest[path]|>];
   AssociateTo[copyPaths,name->path],
   {name,Keys[assets]}];
  Do[
   If[!StringQ[name]||name===""||name==="."||StringContainsQ[name,{"..","/","\\"}],
-   Throw[fail["Assets","Asset names must be local basenames."],"FM2FORMPrepare"]];
+   Throw[fail["Assets","Asset names must be local basenames."],"FMFORMPrepare"]];
   path=roAssets[name];
   If[!StringQ[path]||!FileExistsQ[path],
-   Throw[fail["Assets","A declared external asset does not exist."],"FM2FORMPrepare"]];
+   Throw[fail["Assets","A declared external asset does not exist."],"FMFORMPrepare"]];
   path=ExpandFileName[path];
   AssociateTo[paths,name-><|"source"->path,"sha256"->formAssetDigest[path],"read_only_ref"->True|>],
   {name,Keys[roAssets]}];
@@ -51,10 +51,10 @@ prepareFORMJob[source_String,config_Association]:=Catch[Module[
   valid=FileExistsQ[output]&&FileExistsQ[sourcePath]&&
     toolHash[output]===cached["OutputSHA256"]&&toolHash[sourcePath]===cached["Manifest"]["source_sha256"];
   If[valid,formStatsAdd["Hits",1];formStatsAdd["PreparationSeconds",N[AbsoluteTime[]-started]];
-   Throw[Join[cached["Manifest"],<|"Cache"->"same_run_verified_hit","OutputSHA256"->cached["OutputSHA256"]|>],"FM2FORMPrepare"]]];
+   Throw[Join[cached["Manifest"],<|"Cache"->"same_run_verified_hit","OutputSHA256"->cached["OutputSHA256"]|>],"FMFORMPrepare"]]];
  <|"Source"->source,"Executable"->exe,"ExecutableHash"->exeHash,"Root"->ExpandFileName[root],
   "Assets"->paths,"CopyAssets"->copyPaths,"RetainAssets"->retain,"Key"->key,"PreparationStarted"->started|>
-],"FM2FORMPrepare"];
+],"FMFORMPrepare"];
 
 stageFORMJob[prepared_]:=Module[{root=prepared["Root"],dir,copyAssets=Lookup[prepared,"CopyAssets",<||>],path,source,seconds},
  If[!DirectoryQ[root],CreateDirectory[root,CreateIntermediateDirectories->True]];
@@ -97,7 +97,7 @@ executeFORMJobs[jobs_,workers_,config_]:=Module[{python,result,responses,started
 finishFORMJob[job_,result_]:=Module[
  {dir=job["Directory"],manifest,path,output,key=job["Key"],started=AbsoluteTime[],seconds},
  If[FailureQ[result],Return[result]];
- manifest=<|"schema"->"feammatch2.form-stage.v1","directory"->dir,
+ manifest=<|"schema"->"feammatch.form-stage.v1","directory"->dir,
   "adapter_sha256"->If[StringQ[$formAdapterHash],$formAdapterHash,formAdapterHash[]],
   "exit_code"->result["ExitCode"],"source_sha256"->toolHash[FileNameJoin[{dir,"job.frm"}]],
   "executable"->job["Executable"],"executable_sha256"->job["ExecutableHash"],"assets"->job["Assets"],
@@ -127,13 +127,13 @@ runFORMBatch[requests_List,workers_Integer]:=Catch[Module[
  results=ConstantArray[None,Length[requests]];
  Do[
   prepared=prepareFORMJob@@requests[[index]];
-  If[FailureQ[prepared],Throw[prepared,"FM2FORMBatch"]];
+  If[FailureQ[prepared],Throw[prepared,"FMFORMBatch"]];
   If[KeyExistsQ[prepared,"Cache"],results[[index]]=prepared;Continue[]];
   key=prepared["Key"];
   If[StringQ[key]&&KeyExistsQ[pending,key],
    formStatsAdd["PreparationSeconds",N[AbsoluteTime[]-prepared["PreparationStarted"]]];
    AssociateTo[aliases,index->pending[key]];Continue[]];
-  job=stageFORMJob[prepared];If[FailureQ[job],Throw[job,"FM2FORMBatch"]];
+  job=stageFORMJob[prepared];If[FailureQ[job],Throw[job,"FMFORMBatch"]];
   If[StringQ[key]&&restoreIntermediate["FORM",key,job["Directory"]],
    results[[index]]=finishFORMJob[job,<|"ExitCode"->0,"ProcessSeconds"->0.,"Restored"->True|>];
    Continue[]];
@@ -141,15 +141,15 @@ runFORMBatch[requests_List,workers_Integer]:=Catch[Module[
   AppendTo[indices,index];AppendTo[staged,job],
   {index,Length[requests]}];
  responses=executeFORMJobs[staged,workers,If[requests==={},<||>,requests[[1,2]]]];
- If[FailureQ[responses],Throw[responses,"FM2FORMBatch"]];
+ If[FailureQ[responses],Throw[responses,"FMFORMBatch"]];
  Do[results[[indices[[i]]]]=finishFORMJob[staged[[i]],responses[[i]]],{i,Length[staged]}];
- If[AnyTrue[results,FailureQ],Throw[SelectFirst[results,FailureQ],"FM2FORMBatch"]];
+ If[AnyTrue[results,FailureQ],Throw[SelectFirst[results,FailureQ],"FMFORMBatch"]];
  KeyValueMap[Function[{alias,original},
   formStatsAdd["Hits",1];
   results[[alias]]=Join[results[[original]],<|"Cache"->"same_run_verified_hit",
    "OutputSHA256"->toolHash[FileNameJoin[{results[[original]]["directory"],"result.out"}]]|>]],aliases];
  results
-],"FM2FORMBatch"];
+],"FMFORMBatch"];
 
 RunFORMTask[source_String,config_Association]:=Module[{results=runFORMBatch[{{source,config}},1]},
  If[FailureQ[results],results,First[results]]];

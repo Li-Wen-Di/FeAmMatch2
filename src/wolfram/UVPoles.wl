@@ -21,7 +21,7 @@ ScalarUVPoles[potential_,fields_List,e_Symbol]:=Module[
  gamma=Table[Expand[Sum[quartic[[i,k,l,m]]quartic[[j,k,l,m]],{k,n},{l,n},{m,n}]/12],{i,n},{j,n}];
  z21=-gamma/2;
  beta2=Expand[4 c21+Sum[gamma[[i,j]]fields[[j]]D[v,fields[[i]]],{i,n},{j,n}]];
- <|"Schema"->"feammatch2.scalar-uv-poles.v1","Scheme"->"MSbar",
+ <|"Schema"->"feammatch.scalar-uv-poles.v1","Scheme"->"MSbar",
   "PotentialOneLoop"->c1/e,"PotentialTwoLoop"->c22/e^2+c21/e,
   "PotentialOneLoopByTopology"->Map[#/e&,oneLoop],
   "PotentialDoublePole"->c22,"PotentialSinglePole"->c21,

@@ -1,4 +1,4 @@
-(* Loaded in FeAmMatch2`Private`. FORM performs polynomial expansion and truncation. *)
+(* Loaded in FeAmMatch`Private`. FORM performs polynomial expansion and truncation. *)
 ClearAll[linearMomentumQ, scalarDot, expandScalarProducts];
 linearMomentumQ[x_,vectors_List]:=Module[{expanded=Expand[x],c},
  c=Coefficient[expanded,#]&/@vectors;
@@ -64,7 +64,7 @@ HardExpand[expression_,loops_List,external_List,heavy_List,light_List,order_Inte
   MapIndexed[#1->Symbol["fmC"<>ToString[First[#2]]]&,scalars],
   MapIndexed[#1->Symbol["fmProp"<>ToString[First[#2]]]&,slots],{td->Symbol["fmWeight"]},
   If[cap<order,{pd->Symbol["fmMomentum"]},{}]];
- back=rules/.Rule[x_,y_]:>Rule[Symbol["FeAmMatch2`FORM`"<>SymbolName[y]],x];
+ back=rules/.Rule[x_,y_]:>Rule[Symbol["FeAmMatch`FORM`"<>SymbolName[y]],x];
  encoded=formText[num/.rules];
  If[!StringQ[encoded],Return[fail["HardNumerator","Unsupported numerator or coefficient head."]]];
  discard="if (count(fmWeight,1)>"<>ToString[order]<>") discard;\n"<>
@@ -108,7 +108,7 @@ partialFractionVacuum[expression_,loops_List,external_List,config_Association]:=
   Return[fail["VacuumMasses","Equal mass squares must have a common mass representative."]]];
  scalars=DeleteDuplicates[Cases[expression,x_Symbol/;!MemberQ[Join[vectors,{SP,VacuumDenominator,D}],x],Infinity]];
  rules=Join[MapIndexed[#1->Symbol["fmV"<>ToString[First[#2]]]&,vectors],MapIndexed[#1->Symbol["fmC"<>ToString[First[#2]]]&,scalars]];
- back=rules/.Rule[x_,y_]:>Rule[Symbol["FeAmMatch2`FORM`"<>SymbolName[y]],x];
+ back=rules/.Rule[x_,y_]:>Rule[Symbol["FeAmMatch`FORM`"<>SymbolName[y]],x];
  source="Off Statistics;\nSymbols fmR,fmA,fmB,fmN,fmM,fmImag,D"<>
    If[scalars=!={},","<>StringRiffle[formText/@(scalars/.rules),","],""]<>";\n"<>
    If[vectors=!={},"Vectors "<>StringRiffle[formText/@(vectors/.rules),","]<>";\n",""]<>
@@ -148,7 +148,7 @@ normalizeSingleMassFamilies[expression_,loops_List,external_List,config_Associat
  If[!AllTrue[dens,MemberQ[Range[If[Length[loops]===1,1,3]],#[[1]]]&&IntegerQ[#[[3]]]&&#[[3]]>0&],Return[fail["VacuumDenominator","Invalid route or nonpositive unnormalized propagator power."]]];
  scalars=DeleteDuplicates[Cases[expr,x_Symbol/;!MemberQ[Join[vectors,qd,{SP,VacuumDenominator,D}],x],Infinity]];
  rules=Join[MapIndexed[#1->Symbol["fmV"<>ToString[First[#2]]]&,vectors],MapIndexed[#1->Symbol["fmC"<>ToString[First[#2]]]&,scalars]];
- back=rules/.Rule[x_,y_]:>Rule[Symbol["FeAmMatch2`FORM`"<>SymbolName[y]],x];
+ back=rules/.Rule[x_,y_]:>Rule[Symbol["FeAmMatch`FORM`"<>SymbolName[y]],x];
  source="Off Statistics;\nSymbols fmR,fmA,fmB,fmN,fmM,fmX,fmY,fmZ,fmImag,D,"<>
   StringRiffle[formText/@qd,","]<>
   If[Length[scalars]>0,","<>StringRiffle[formText/@(scalars/.rules),","],""]<>";\n"<>
@@ -173,6 +173,6 @@ normalizeSingleMassFamilies[expression_,loops_List,external_List,config_Associat
  job=RunFORMTask[source,config];If[FailureQ[job],Return[job]];
  result=readExpression[FileNameJoin[{job["directory"],"result.out"}]];If[FailureQ[result],Return[result]];
  result=result/.back/.SP[a_,b_]:>SP@@Sort[{a,b}];
- If[!FreeQ[result,VacuumDenominator|FeAmMatch2`FORM`fmFamily|Alternatives@@(Symbol["FeAmMatch2`FORM`"<>SymbolName[#]]&/@qd)],Return[fail["VacuumNormalization","A propagator or quadratic form was not normalized."]]];
+ If[!FreeQ[result,VacuumDenominator|FeAmMatch`FORM`fmFamily|Alternatives@@(Symbol["FeAmMatch`FORM`"<>SymbolName[#]]&/@qd)],Return[fail["VacuumNormalization","A propagator or quadratic form was not normalized."]]];
  <|"Expression"->result,"Stage"->"vacuum_families_normalized","Job"->job,"PhysicalCoefficients"->Null|>
 ];

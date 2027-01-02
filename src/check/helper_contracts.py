@@ -17,7 +17,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('-o', '--output', type=Path)
     args = parser.parse_args(); checks = {}
-    policy = {'schema': 'feammatch2.graph-policy.v1', 'matching_object': '1LPI',
+    policy = {'schema': 'feammatch.graph-policy.v1', 'matching_object': '1LPI',
               'light_fields': ['phi'], 'tadpole_free': False, 'zero_boundary_vertices': [],
               'max_zero_vertices': 1, 'compress_zero_momentum': False,
               'zero_external_momenta': True, 'derivative_order': 0}
@@ -83,7 +83,7 @@ def main():
     second['sign'] = -1
     reps, report = entry.compress([graph, second])
     checks['cancelled_groups_have_witness'] = not reps and report['groups'][0]['summed_symmetry_factor'] == '0' and len(report['groups'][0]['members']) == 2
-    with tempfile.TemporaryDirectory(prefix='fm2-contract-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='fm-contract-') as temporary:
         directory = Path(temporary)
         fixture = directory / 'two-graphs.yaml'
         fixture.touch()

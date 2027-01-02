@@ -1,16 +1,16 @@
 $HistoryLength=0;
 root=DirectoryName[$InputFileName,3];
-Get[FileNameJoin[{root,"src","wolfram","FeAmMatch2.wl"}]];
-example=Environment["FM2_EXAMPLE_DIR"];
-out=Environment["FM2_OUTPUT"];
-receipt=Environment["FM2_TOOLCHAIN_RECEIPT"];
-config=ImportString[Environment["FM2_RESOLVED_TOOLCHAIN"],"RawJSON"];
+Get[FileNameJoin[{root,"src","wolfram","FeAmMatch.wl"}]];
+example=Environment["FM_EXAMPLE_DIR"];
+out=Environment["FM_OUTPUT"];
+receipt=Environment["FM_TOOLCHAIN_RECEIPT"];
+config=ImportString[Environment["FM_RESOLVED_TOOLCHAIN"],"RawJSON"];
 If[!AssociationQ[config],Print["The resolved toolchain is invalid."];Exit[2]];
 If[StringQ[receipt]&&FileExistsQ[receipt],
  report=Quiet@Check[Import[receipt,"RawJSON"],$Failed];
  If[AssociationQ[report],AssociateTo[config,"ToolchainCheck"->report]]];
-If[Environment["FM2_RESUME"]==="1",AssociateTo[config,"Resume"->True]];
-If[Environment["FM2_KEEP_WORK"]==="1",AssociateTo[config,"KeepWork"->True]];
+If[Environment["FM_RESUME"]==="1",AssociateTo[config,"Resume"->True]];
+If[Environment["FM_KEEP_WORK"]==="1",AssociateTo[config,"KeepWork"->True]];
 requestPath=FileNameJoin[{example,"input","request.json"}];
 request=Import[requestPath,"RawJSON"];
 AssociateTo[config,"RequestFile"->requestPath];

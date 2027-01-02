@@ -1,8 +1,8 @@
-$HistoryLength=0;root=Environment["FM2_ROOT"];out=Environment["FM2_OUTPUT"];
-Get[root<>"/src/wolfram/FeAmMatch2.wl"];If[!DirectoryQ[out],CreateDirectory[out,CreateIntermediateDirectories->True]];
+$HistoryLength=0;root=Environment["FM_ROOT"];out=Environment["FM_OUTPUT"];
+Get[root<>"/src/wolfram/FeAmMatch.wl"];If[!DirectoryQ[out],CreateDirectory[out,CreateIntermediateDirectories->True]];
 checks=<||>;check[name_,condition_]:=(AssociateTo[checks,name->TrueQ[condition]];Print[name," : ",checks[name]]);
 eft=LoadEFTModel[root<>"/example/example1/input/EFTGreen.fr"];f=First[eft["FieldSymbols"]];
-physical=LoadEFTModel[<|"Schema"->"feammatch2.theory.v2","Name"->"IndependentPhysical","Fields"->eft["Fields"],"Parameters"-><|pm-><|"Dimension"->2|>,pl-><|"Dimension"->0|>,pc-><|"Dimension"->-2|>,eft["Fields"][[1]]["Mass"]-><|"Dimension"->1|>|>,"WilsonCoefficients"->{pm,pl,pc},"Lagrangian"->ScalarJet[f,{mu}]^2/2-pm f^2/2-pl f^4/24-pc f^6/720|>];
+physical=LoadEFTModel[<|"Schema"->"feammatch.theory.v2","Name"->"IndependentPhysical","Fields"->eft["Fields"],"Parameters"-><|pm-><|"Dimension"->2|>,pl-><|"Dimension"->0|>,pc-><|"Dimension"->-2|>,eft["Fields"][[1]]["Mass"]-><|"Dimension"->1|>|>,"WilsonCoefficients"->{pm,pl,pc},"Lagrangian"->ScalarJet[f,{mu}]^2/2-pm f^2/2-pl f^4/24-pc f^6/720|>];
 green=<|"a2"->u0+h u1+h^2 u2,"Z"->1+h z1+h^2 z2,"a4"->l0+h l1+h^2 l2,"a6"->v0+h v1+h^2 v2,"b"->b0+h b1+h^2 b2,"c"->c0+h c1+h^2 c2|>;
 rules=Thread[eft["WilsonCoefficients"]->Lookup[green,{"a2","Z","c","a4","b","a6"}]];
 conversion=DeriveBasisConversion[eft,physical,<|"Loops"->2,"LoopSymbol"->h|>];result=ApplyBasisConversion[conversion,rules];Put[result,out<>"/two-loop-conversion.wl"];
@@ -28,30 +28,30 @@ spec=<|"LoopSymbol"->ell,"Loops"->2,"MaxDimension"->6,"ParameterWeights"-><|kap-
 probe=Sum[ell^j ml^(2 k),{j,0,2},{k,0,5}];
 Do[
  check["soft_precision_dim"<>ToString[dim],
-  Expand[FeAmMatch2`Private`physicalWeightCut[probe,spec,{ml},dim]-
+  Expand[FeAmMatch`Private`physicalWeightCut[probe,spec,{ml},dim]-
    Sum[ell^j ml^(2 k),{j,0,2},{k,0,3-dim/2+2-j}]]===0];
  (* Substitute the inverse mass relation only in the test. Check the
     requested soft orders against the untruncated polynomial directly. *)
- rem=probe-FeAmMatch2`Private`physicalWeightCut[probe,spec,{ml},dim];
+ rem=probe-FeAmMatch`Private`physicalWeightCut[probe,spec,{ml},dim];
  rem=Expand[rem/.ml->Sqrt[y-ell a0-ell^2 a1]];
  check["inverse_mass_shift_dim"<>ToString[dim],
   And@@Flatten[Table[Coefficient[Coefficient[rem,ell,j],y,k]===0,{j,0,2},{k,0,3-dim/2}]]],
  {dim,{2,4,6}}];
 check["threshold_only_promotes_mass_squares",
- Expand[FeAmMatch2`Private`physicalWeightCut[ell (kap^4+ml^2 kap^2+ml^4 kap^2),spec,{ml},4]-ell ml^2 kap^2]===0];
-check["soft_one_loop_final_order",FeAmMatch2`Private`physicalWeightCut[ell ml^2,Join[spec,<|"Loops"->1|>],{ml},6]===0];
-softMap=FeAmMatch2`Private`sealCoefficientMap[Join[spec,<|"Schema"->"feammatch2.physical-coefficient-map.v3",
+ Expand[FeAmMatch`Private`physicalWeightCut[ell (kap^4+ml^2 kap^2+ml^4 kap^2),spec,{ml},4]-ell ml^2 kap^2]===0];
+check["soft_one_loop_final_order",FeAmMatch`Private`physicalWeightCut[ell ml^2,Join[spec,<|"Loops"->1|>],{ml},6]===0];
+softMap=FeAmMatch`Private`sealCoefficientMap[Join[spec,<|"Schema"->"feammatch.physical-coefficient-map.v3",
  "TaskIdentity"->"test","GreenBasisIdentity"->"test-basis","Tadpole"->"MSbar",
  "BasisConversionCounting"->"EFTSoftMass","ConversionMaxDimension"->6,"LightMasses"->{ml},
  "GreenPrecisionCorrections"->{gc->ell ml^2},"LoopCoefficientInputs"->{g1->{gc,1}},
  "PhysicalDimensions"-><|pc->6|>,"Rules"->{pc->ell g1}|>],{gc->ell}];
-check["reject_v1_map",FailureQ[ReconstructPhysicalCoefficients[Join[softMap,<|"Schema"->"feammatch2.physical-coefficient-map.v1"|>],{gc->ell}]]];
+check["reject_v1_map",FailureQ[ReconstructPhysicalCoefficients[Join[softMap,<|"Schema"->"feammatch.physical-coefficient-map.v1"|>],{gc->ell}]]];
 check["reject_extended_map",FailureQ[ReconstructPhysicalCoefficients[Join[softMap,<|"ConversionMaxDimension"->10|>],{gc->ell}]]];
 check["reject_higher_dim_inputs",FailureQ[ReconstructPhysicalCoefficients[Join[softMap,<|"HigherDimGreenInputs"->{g2->1}|>],{gc->ell}]]];
 check["soft_map_restores_precision",Expand[(pc/.ReconstructPhysicalCoefficients[softMap,{gc->ell}])-ell (1+ml^2)]===0];
 check["conversion_input_includes_reserve",GreenRulesForConversion[softMap,{gc->ell},"test"]==={gc->ell+ell ml^2}];
 check["invalid_green_input_rejected",FailureQ[GreenRulesForConversion[softMap,$Failed]]];
-Do[With[{broken=FeAmMatch2`Private`sealCoefficientMap[Join[softMap,<|"GreenPrecisionCorrections"->Last[pair]|>],{gc->ell}]},
+Do[With[{broken=FeAmMatch`Private`sealCoefficientMap[Join[softMap,<|"GreenPrecisionCorrections"->Last[pair]|>],{gc->ell}]},
  check["reject_invalid_reserve_"<>First[pair],FailureQ[GreenRulesForConversion[broken,{gc->ell}]]]],
  {pair,{{"malformed",None},{"missing",{}},{"duplicate",{gc->0,gc->1}},{"wrong_symbol",{unrelated->1}}}}];
 check["missing_soft_mode_rejected",FailureQ[ReconstructPhysicalCoefficients[KeyDrop[softMap,"BasisConversionCounting"],{gc->ell}]]];
@@ -70,7 +70,7 @@ check["mixed_one_loop_square_retained",AssociationQ[normal]&&Factor[Coefficient[
 
 (* Inverse of x -> x+alpha x^2, with a quartic potential: the dimension-five
    transformation squared contributes at dimension six and must cancel. *)
-odd=LoadEFTModel[<|"Schema"->"feammatch2.theory.v2","Name"->"OddGreen","Fields"->{<|"Name"->"x","Symbol"->x,"Role"->"light","Mass"->mx|>},"Parameters"-><|mx-><|"Dimension"->1|>,m2-><|"Dimension"->2|>,lam-><|"Dimension"->0|>,c5-><|"Dimension"->-1|>,c6-><|"Dimension"->-2|>,d5-><|"Dimension"->-1|>,d6-><|"Dimension"->-2|>|>,"WilsonCoefficients"->{m2,lam,c5,c6,d5,d6},"Lagrangian"->ScalarJet[x,{mu}]^2/2-m2 x^2/2-lam x^4/24-c5 x^5/120-c6 x^6/720+d5 x ScalarJet[x,{mu}]^2+d6 x^2 ScalarJet[x,{mu}]^2|>];
+odd=LoadEFTModel[<|"Schema"->"feammatch.theory.v2","Name"->"OddGreen","Fields"->{<|"Name"->"x","Symbol"->x,"Role"->"light","Mass"->mx|>},"Parameters"-><|mx-><|"Dimension"->1|>,m2-><|"Dimension"->2|>,lam-><|"Dimension"->0|>,c5-><|"Dimension"->-1|>,c6-><|"Dimension"->-2|>,d5-><|"Dimension"->-1|>,d6-><|"Dimension"->-2|>|>,"WilsonCoefficients"->{m2,lam,c5,c6,d5,d6},"Lagrangian"->ScalarJet[x,{mu}]^2/2-m2 x^2/2-lam x^4/24-c5 x^5/120-c6 x^6/720+d5 x ScalarJet[x,{mu}]^2+d6 x^2 ScalarJet[x,{mu}]^2|>];
 oddPhysical=LoadEFTModel[Join[odd,<|"Lagrangian"->(odd["Lagrangian"]/.{d5->0,d6->0}),"WilsonCoefficients"->{m2,lam,c5,c6}|>]];
 or=ApplyBasisConversion[DeriveBasisConversion[odd,oddPhysical,<|"Loops"->0|>],{m2->0,lam->lambda,c5->20lambda alpha,c6->180lambda alpha^2,d5->2alpha,d6->2alpha^2}];Put[or,out<>"/dimension-five-square.wl"];
 check["dimension_five_field_square",AssociationQ[or]&&Factor[c5/.or["Rules"]]===0&&Factor[c6/.or["Rules"]]===0&&Factor[(lam/.or["Rules"])-lambda]===0];
@@ -86,7 +86,7 @@ check["conversion_at_target",conversion["ConversionMaxDimension"]===6];
 check["no_dimension_promotion",And@@Table[FailureQ[DeriveBasisConversion[eft,physical,
  <|"Loops"->2,"MaxDimension"->6,"ConversionMaxDimension"->dim|>]],{dim,{8,10}}]];
 check["reject_extended_conversion_object",FailureQ[ApplyBasisConversion[Join[conversion,<|"ConversionMaxDimension"->10|>],rules]]];
-tadGreen=LoadEFTModel[<|"Schema"->"feammatch2.theory.v2","Name"->"TadpoleGreen","Fields"->eft["Fields"],
+tadGreen=LoadEFTModel[<|"Schema"->"feammatch.theory.v2","Name"->"TadpoleGreen","Fields"->eft["Fields"],
  "Parameters"-><|eft["Fields"][[1]]["Mass"]-><|"Dimension"->1|>,t1-><|"Dimension"->3|>,m2-><|"Dimension"->2|>|>,
  "WilsonCoefficients"->{t1,m2},"Lagrangian"->ScalarJet[f,{mu}]^2/2-t1 f-m2 f^2/2|>];
 tadConv=DeriveBasisConversion[tadGreen,tadGreen,<|"Loops"->0,"MaxDimension"->6,"MaxFieldDegree"->6|>];

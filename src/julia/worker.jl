@@ -22,10 +22,10 @@ function run_worker_task(card, model_root, last_model)
                         export_amplitudes(only(dirs),joinpath(dir,"amplitudes.json"))
                     end
                 else
-                    write(joinpath(dir,"amplitudes.json"),fm2json(Dict("schema"=>"feammatch2.feamgen.v1","amplitudes"=>[])))
+                    write(joinpath(dir,"amplitudes.json"),fmjson(Dict("schema"=>"feammatch.feamgen.v1","amplitudes"=>[])))
                 end
                 stats["ExportSeconds"] = elapsed_seconds(started)
-                write(joinpath(dir,"generation-timing.json"),fm2json(stats))
+                write(joinpath(dir,"generation-timing.json"),fmjson(stats))
             end
         end
     finally
@@ -47,13 +47,13 @@ function main(args)
 
     last_model = WorkerModelCache()
     precompile(run_worker_task, (String, String, WorkerModelCache))
-    println("FM2_WORKER_READY")
+    println("FM_WORKER_READY")
     flush(stdout)
     for request in eachline(stdin)
         request == "quit" && break
         parts = String.(split(request, '\t'))
-        length(parts) == 3 && first(parts) == "FM2_QUEUE" && !isempty(parts[2]) && !isempty(parts[3]) ||
-            error("Invalid worker request: expected FM2_QUEUE, queue directory and slot, or quit")
+        length(parts) == 3 && first(parts) == "FM_QUEUE" && !isempty(parts[2]) && !isempty(parts[3]) ||
+            error("Invalid worker request: expected FM_QUEUE, queue directory and slot, or quit")
         last_model = drain_generation_queue(run_worker_task, parts[2], parts[3], last_model)
     end
     return 0

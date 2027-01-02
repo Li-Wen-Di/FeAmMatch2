@@ -13,8 +13,8 @@ from fractions import Fraction
 
 from graph_compression import compress
 
-REQUEST = 'feammatch2.helper-request.v1'
-RESPONSE = 'feammatch2.helper-response.v1'
+REQUEST = 'feammatch.helper-request.v1'
+RESPONSE = 'feammatch.helper-response.v1'
 
 
 def sha(path):
@@ -92,7 +92,7 @@ def validate_policy(policy):
                 'zero_external_momenta', 'derivative_order'}
     if not isinstance(policy, dict) or not required <= policy.keys():
         raise ValueError('Incomplete explicit graph policy')
-    if policy['schema'] != 'feammatch2.graph-policy.v1' or policy['matching_object'] not in ('1PI', '1LPI'):
+    if policy['schema'] != 'feammatch.graph-policy.v1' or policy['matching_object'] not in ('1PI', '1LPI'):
         raise ValueError('Unsupported graph policy or matching object')
     if not isinstance(policy['light_fields'], list) or not policy['light_fields']:
         raise ValueError('Declare light fields')
@@ -190,7 +190,7 @@ def select_graphs(request):
                     output.write(json.dumps(graph, separators=(',', ':')))
                     representatives += 1
                 output.write(']\n')
-            grouping = {'schema': 'feammatch2.zero-momentum-groups.v1', 'condition': 'compression_disabled',
+            grouping = {'schema': 'feammatch.zero-momentum-groups.v1', 'condition': 'compression_disabled',
                         'labeled_diagrams': selected_count, 'representatives': representatives, 'groups': []}
     grouping.update(source_sha256=sha(source), all_qgraf_diagrams=total,
                     policy=policy, decisions=artifact(ledger), counts=counts)
@@ -320,7 +320,7 @@ def normalize_ufo(request):
     target = directory.parent / 'ufo-metadata.json'
     target.write_text(json.dumps(metadata, indent=2)+'\n')
     receipt = directory.parent / 'ufo-normalization.json'
-    receipt.write_text(json.dumps({'schema': 'feammatch2.ufo-normalization.v1',
+    receipt.write_text(json.dumps({'schema': 'feammatch.ufo-normalization.v1',
                                    'parser': 'restricted FeynRules scalar UFO AST; no lib2to3',
                                    'changes': changes}, indent=2)+'\n')
     return {'artifacts': [artifact(target), artifact(receipt)],
@@ -386,14 +386,14 @@ def qgraf_run(request):
         path.write_text(''.join(out))
     card_path = directory / 'process.json'
     card = json.loads(card_path.read_text()) if card_path.is_file() else {}
-    preselect = card.get('fm2_qgraf_preselection', False)
+    preselect = card.get('fm_qgraf_preselection', False)
     if type(preselect) is not bool:
         raise ValueError("QGRAF preselection switch must be boolean")
     rules = []
     if preselect:
         control_path = directory / 'qgraf.dat'
         control, rules = apply_qgraf_preselection(
-            control_path.read_text(), card['fm2_graph_policy'], propagator_fields)
+            control_path.read_text(), card['fm_graph_policy'], propagator_fields)
         control_path.write_text(control)
         shutil.copy2(control_path, directory / 'qgraf.used.dat')
     process = subprocess.run([request['executable'], 'qgraf.dat'], cwd=directory, capture_output=True, text=True)

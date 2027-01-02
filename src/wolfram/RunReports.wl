@@ -17,11 +17,11 @@ writeRunReport[out_,report_]:=Module[{path=FileNameJoin[{out,"run-report.json"}]
 ];
 
 matchingWorkspace[out_,task_,resume_]:=Module[{old,path,marker},
- If[!resume,Return[CreateDirectory[FileNameJoin[{DirectoryName[out],".fm2-work-"<>CreateUUID[]}]]]];
+ If[!resume,Return[CreateDirectory[FileNameJoin[{DirectoryName[out],".fm-work-"<>CreateUUID[]}]]]];
  old=Quiet@Check[Import[FileNameJoin[{out,"run-report.json"}],"RawJSON"],$Failed];
  path=If[AssociationQ[old],Lookup[old,"WorkDirectory",None],None];
  If[!StringQ[path]||!DirectoryQ[path]||DirectoryName[path]=!=DirectoryName[out]||
-    !StringStartsQ[FileNameTake[path],".fm2-work-"],
+    !StringStartsQ[FileNameTake[path],".fm-work-"],
   Return[fail["ResumeWorkspace","The output has no retained work directory."]]];
  marker=Quiet@Check[Import[FileNameJoin[{path,"work-owner.json"}],"RawJSON"],$Failed];
  If[marker=!=<|"Output"->out,"TaskIdentity"->task["Identity"]|>,
@@ -32,7 +32,7 @@ matchingWorkspace[out_,task_,resume_]:=Module[{old,path,marker},
 publishMatchResults[work_,out_]:=Catch[Module[{ready,back,source,target,old={},installed={},rollback,failed},
  ready=FileNameJoin[{work,"results"}];
  If[!AllTrue[$resultFiles,FileExistsQ[FileNameJoin[{ready,#}]]&],
-  Throw[fail["PublishResults","The work directory is missing a required result."],"FM2Publish"]];
+  Throw[fail["PublishResults","The work directory is missing a required result."],"FMPublish"]];
  back=CreateDirectory[FileNameJoin[{work,"previous-results-"<>CreateUUID[]}]];
  rollback[]:=(Scan[DeleteFile,installed];
     Scan[RenameFile[#[[2]],#[[1]]]& ,Reverse[old]]);
@@ -41,15 +41,15 @@ publishMatchResults[work_,out_]:=Catch[Module[{ready,back,source,target,old={},i
   If[!FileExistsQ[source]||DirectoryQ[source],Continue[]];
   If[!DirectoryQ[DirectoryName[target]],CreateDirectory[DirectoryName[target],CreateIntermediateDirectories->True]];
   failed=Quiet@Check[RenameFile[source,target],$Failed];
-  If[failed===$Failed,rollback[];Throw[fail["PublishResults","An existing result could not be replaced."],"FM2Publish"]];
+  If[failed===$Failed,rollback[];Throw[fail["PublishResults","An existing result could not be replaced."],"FMPublish"]];
   AppendTo[old,{source,target}],{name,Join[$resultFiles,$oldResultFiles]}];
  Do[source=FileNameJoin[{ready,name}];target=FileNameJoin[{out,name}];
   If[!DirectoryQ[DirectoryName[target]],CreateDirectory[DirectoryName[target],CreateIntermediateDirectories->True]];
   failed=Quiet@Check[CopyFile[source,target],$Failed];
-  If[failed===$Failed,rollback[];Throw[fail["PublishResults","A result could not be copied to the output directory."],"FM2Publish"]];
+  If[failed===$Failed,rollback[];Throw[fail["PublishResults","A result could not be copied to the output directory."],"FMPublish"]];
   AppendTo[installed,target],{name,$resultFiles}];
  True
-],"FM2Publish"];
+],"FMPublish"];
 
 reportValue[value_?AtomQ]:=If[MemberQ[{String,Integer,Real},Head[value]]||MemberQ[{True,False,Null},value],
  value,ToString[value,InputForm]];
@@ -59,7 +59,7 @@ reportValue[value_]:=ToString[value,InputForm];
 
 runMatchingSession[task_,out_,config_]:=Module[{lock,result},
  If[!DirectoryQ[out],CreateDirectory[out,CreateIntermediateDirectories->True]];
- lock=FileNameJoin[{out,".fm2-lock"}];
+ lock=FileNameJoin[{out,".fm-lock"}];
  If[Quiet@Check[CreateDirectory[lock],$Failed]===$Failed,
   Return[fail["OutputBusy","A matching run already owns this output directory."]]];
  result=Internal`WithLocalSettings[Null,runMatchingInWorkspace[task,out,config],DeleteDirectory[lock]];
@@ -79,7 +79,7 @@ runMatchingInWorkspace[task_,out_,config_]:=Module[
  If[StringQ[requestFile]&&FileExistsQ[requestFile],AssociateTo[inputs,
   "RequestFile"-><|"Path"->requestFile,"SHA256"->toolHash[requestFile]|>]];
  request=reportValue[task["Request"]];
- report=<|"Schema"->"feammatch2.run-report.v1","Status"->"running","StartTime"->DateString["ISODateTime"],
+ report=<|"Schema"->"feammatch.run-report.v1","Status"->"running","StartTime"->DateString["ISODateTime"],
   "TaskIdentity"->task["Identity"],"Request"->request,"Inputs"->inputs,"WorkDirectory"->work,
   "PublishedResultFiles"->published|>;
  status=writeRunReport[out,report];If[FailureQ[status],Return[status]];

@@ -1,23 +1,23 @@
 (* The first task is cached. Its consumer holds the Wolfram kernel until all
    jobs finish, which requires a dispatcher independent of the consumer. *)
-$HistoryLength=0;root=Environment["FM2_ROOT"];out=Environment["FM2_OUTPUT"];
-Get[root<>"/src/wolfram/FeAmMatch2.wl"];
+$HistoryLength=0;root=Environment["FM_ROOT"];out=Environment["FM_OUTPUT"];
+Get[root<>"/src/wolfram/FeAmMatch.wl"];
 Get[root<>"/src/check/support/GenerationWorkers.wl"];
-cfg=Import[Environment["FM2_CHECK_TOOLCHAIN"],"RawJSON"];
+cfg=Import[Environment["FM_CHECK_TOOLCHAIN"],"RawJSON"];
 If[!DirectoryQ[out],CreateDirectory[out,CreateIntermediateDirectories->True]];
 checks=<||>;check[name_,condition_]:=(AssociateTo[checks,name->TrueQ[condition]];Print[name," : ",checks[name]]);
-dispatch=FeAmMatch2`Private`runGenerationBatches;
-countFor=FeAmMatch2`Private`generationWorkerCount;
+dispatch=FeAmMatch`Private`runGenerationBatches;
+countFor=FeAmMatch`Private`generationWorkerCount;
 check["default_worker",countFor[<||>]===1];
 check["explicit_workers_override_legacy",AllTrue[{0,1,3},
  countFor[<|"JuliaWorkers"->#,"PersistentJuliaWorker"->False|>]===#&]];
-check["legacy_worker_fallback",countFor[<|"PersistentJuliaWorker"->False|>]===If[Environment["FM2_PERSISTENT_JULIA"]==="1",1,0]];
+check["legacy_worker_fallback",countFor[<|"PersistentJuliaWorker"->False|>]===If[Environment["FM_PERSISTENT_JULIA"]==="1",1,0]];
 check["invalid_worker_count_reaches_validation",countFor[<|"JuliaWorkers"->-1|>]===-1];
 batch[card_,dir_]:=<|"Stage"->"generation_prepared","Card"->card,"Models"->dir,"Directory"->dir,
  "Command"->{cfg["JuliaExecutable"],"--startup-file=no",root<>"/src/check/support/queue_worker.jl"},"Environment"->{}|>;
-Block[{FeAmMatch2`Private`finishOffshellTask,FeAmMatch2`Private`$performanceEvents={},
- FeAmMatch2`Private`$performanceStarted=AbsoluteTime[]},
- FeAmMatch2`Private`finishOffshellTask[item_]:=If[FileExistsQ[item["Directory"]<>"/"<>item["Card"]<>"/finished"],
+Block[{FeAmMatch`Private`finishOffshellTask,FeAmMatch`Private`$performanceEvents={},
+ FeAmMatch`Private`$performanceStarted=AbsoluteTime[]},
+ FeAmMatch`Private`finishOffshellTask[item_]:=If[FileExistsQ[item["Directory"]<>"/"<>item["Card"]<>"/finished"],
    item,Failure["PrematureRead",<||>]];
  Do[
   work=CreateDirectory[out<>"/queue "<>ToString[count]];
@@ -30,16 +30,16 @@ Block[{FeAmMatch2`Private`finishOffshellTask,FeAmMatch2`Private`$performanceEven
    {i,item["Card"]}];
   result=withCheckWorkers[<|"JuliaWorkers"->count|>,
    If[count>1,
-    FeAmMatch2`Private`launchGenerationWorkers[pending[[2]],count];
+    FeAmMatch`Private`launchGenerationWorkers[pending[[2]],count];
     check["partial_readiness_"<>ToString[count],
-     TrueQ[FeAmMatch2`Private`startGenerationWorkers[pending[[2]],1]]&&
-     FeAmMatch2`Private`$generationWorkersReady===1]];
+     TrueQ[FeAmMatch`Private`startGenerationWorkers[pending[[2]],1]]&&
+     FeAmMatch`Private`$generationWorkersReady===1]];
    dispatch[pending,"Probe",consume]];
   check["independent_generation_"<>ToString[count],result===Transpose[{Range[8],Prepend[cards,"hit"]}]];
   If[FailureQ[result],Print[InputForm[result]]],{count,{1,2,3,4}}];
- events=Select[FeAmMatch2`Private`$performanceEvents,#["Name"]==="Probe"&];
+ events=Select[FeAmMatch`Private`$performanceEvents,#["Name"]==="Probe"&];
  check["worker_timestamps",Length[events]===28&&AllTrue[events,0<=#["StartedSeconds"]&&0<=#["ElapsedSeconds"]&&
-  #["StartedSeconds"]+#["ElapsedSeconds"]<=AbsoluteTime[]-FeAmMatch2`Private`$performanceStarted+0.1&]];
+  #["StartedSeconds"]+#["ElapsedSeconds"]<=AbsoluteTime[]-FeAmMatch`Private`$performanceStarted+0.1&]];
  Do[
   work=CreateDirectory[out<>"/"<>card];
   result=withCheckWorkers[<|"JuliaWorkers"->1|>,dispatch[{batch[card,work],batch["later",work]},"Probe"]];

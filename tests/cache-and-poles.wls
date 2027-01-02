@@ -1,8 +1,8 @@
 (* Fast offline checks. No Julia, external FORM job or reference WCs needed. *)
 $HistoryLength=0;
 root=DirectoryName[$InputFileName,2];
-Get[FileNameJoin[{root,"src","wolfram","FeAmMatch2.wl"}]];
-Begin["FeAmMatch2`Private`"];
+Get[FileNameJoin[{root,"src","wolfram","FeAmMatch.wl"}]];
+Begin["FeAmMatch`Private`"];
 assertCheck[name_,test_]:=(Print[name,"  ",TrueQ[test]];If[!TrueQ[test],Exit[1]]);
 tmp=CreateDirectory[];
 out=CreateDirectory[FileNameJoin[{tmp,"out"}]];

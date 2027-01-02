@@ -2,20 +2,20 @@
    counts insertions independently of QGRAF's per-vertex enumeration order. *)
 PrepareInsertionTheory[theory_Association,correction_]:=Catch[Module[
  {local,terms,parameters=theory["Parameters"],lag=0,quadratic=0,spurion,marker,coefficient,identity,index=0,rules={},rows={},operator,prepared,fields=theory["Fields"]},
- local=scalarActionTheory[theory,correction];If[FailureQ[local],Throw[local,"FM2TheoryStage"]];
+ local=scalarActionTheory[theory,correction];If[FailureQ[local],Throw[local,"FMTheoryStage"]];
  terms=Select[local["Terms"],#["FieldDegree"]>0&&#["Coefficient"]=!=0&];identity=StringTake[theoryIdentity[{theory["Identity"],correction}],12];
- marker=Symbol["FeAmMatch2`Insert"<>identity<>"`marker"];AssociateTo[parameters,marker-><|"Dimension"->0,"Value"->1/97|>];
- Do[index++;coefficient=Symbol["FeAmMatch2`Insert"<>identity<>"`delta"<>ToString[index]];
+ marker=Symbol["FeAmMatch`Insert"<>identity<>"`marker"];AssociateTo[parameters,marker-><|"Dimension"->0,"Value"->1/97|>];
+ Do[index++;coefficient=Symbol["FeAmMatch`Insert"<>identity<>"`delta"<>ToString[index]];
   operator=Times@@(If[#[[2]]==={},#[[1]],ScalarJet[#[[1]],#[[2]]]]&/@row["Jets"]);
   AssociateTo[parameters,coefficient-><|"Dimension"->4-row["OperatorDimension"],"Value"->1/101|>];
   AppendTo[rules,coefficient->row["Coefficient"]];If[row["FieldDegree"]===2,quadratic+=coefficient operator,lag+=coefficient operator];AppendTo[rows,<|"Coefficient"->coefficient,"Operator"->operator,"Dimension"->row["OperatorDimension"]|>],{row,terms}];
- spurion=If[quadratic===0,None,Symbol["FeAmMatch2`Insert"<>identity<>"`quadraticSource"]];
+ spurion=If[quadratic===0,None,Symbol["FeAmMatch`Insert"<>identity<>"`quadraticSource"]];
  If[spurion=!=None,AppendTo[fields,<|"Name"->"quadraticSource","Symbol"->spurion,"Role"->"auxiliary","Mass"->0,"Spin"->0,"Real"->True,"Auxiliary"->True,"ExternalOnly"->True,"BookkeepingDimension"->0|>]];
  prepared=scalarActionTheory[Join[theory,<|"Fields"->fields,"FieldSymbols"->Lookup[fields,"Symbol"],"Parameters"->parameters,"Identity"->theoryIdentity[{theory["Identity"],lag,quadratic,marker}]|>],theory["Lagrangian"]+marker(lag+If[spurion===None,0,spurion quadratic])];
- If[FailureQ[prepared],Throw[prepared,"FM2TheoryStage"]];
+ If[FailureQ[prepared],Throw[prepared,"FMTheoryStage"]];
  <|"Theory"->prepared,"Marker"->marker,"QuadraticSpurion"->spurion,"CoefficientRules"->rules,"Vertices"->rows,"LocalInsertion"->(lag+quadratic),
   "InsertionCounting"->"Exactly one marker power is selected in the imported integrand before integration."|>
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 
 (* A double-hard Taylor expansion contains only nonnegative powers of light
    masses/momenta. Skip a whole source branch only when its common prefactor
@@ -60,10 +60,10 @@ integrateHeavySourceInsertions[theory_,export_,data_,process_,out_,config_]:=Cat
   cfg=Join[config,<|"InsertionOrder"->0,"IntegrandPrefactor"->source/field["Mass"]^2|>];
   batch=integrateInsertionBatch[theory,export,p,orders,out,cfg,"independent-source-hard",
    <|"Insertion"->"zero-momentum-heavy-source","SourceFactor"->ToString[source/field["Mass"]^2,InputForm]|>];
-  If[FailureQ[batch],Throw[batch,"FM2TheoryStage"]];
+  If[FailureQ[batch],Throw[batch,"FMTheoryStage"]];
   total+=batch["Expression"];records=Join[records,batch["Records"]],{field,heavy}];
  <|"Expression"->Expand[total],"Records"->records|>
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 
 localVertexRows[theory_]:=Module[{channels,rows},
  channels=DeleteDuplicates[Sort/@Select[Lookup[theory["Terms"],"Fields"],Length[#]>0&]];
@@ -84,20 +84,20 @@ singleInsertionOrders[base_List,insertions_List,fields_List,external_List,loops_
 insertionVertexData[theory_,marker_Symbol,rules_List]:=Catch[Module[
  {action,base,linear,marked,auxiliary,source=None,quadratic,rows={}},
  action=scalarActionTheory[theory,(theory["Lagrangian"]-freeScalarAction[theory])/.rules];
- If[FailureQ[action],Throw[action,"FM2TheoryStage"]];
+ If[FailureQ[action],Throw[action,"FMTheoryStage"]];
  base=scalarActionTheory[theory,action["Lagrangian"]/.marker->0];
- If[FailureQ[base],Throw[base,"FM2TheoryStage"]];
+ If[FailureQ[base],Throw[base,"FMTheoryStage"]];
  linear=Coefficient[action["Lagrangian"],marker,1];
- marked=scalarActionTheory[theory,linear];If[FailureQ[marked],Throw[marked,"FM2TheoryStage"]];
+ marked=scalarActionTheory[theory,linear];If[FailureQ[marked],Throw[marked,"FMTheoryStage"]];
  auxiliary=Select[theory["Fields"],TrueQ[Lookup[#,"Auxiliary",False]]&];
- If[Length[auxiliary]>1,Throw[fail["AuxiliarySource","Only one external quadratic bookkeeping source is expected."],"FM2TheoryStage"]];
+ If[Length[auxiliary]>1,Throw[fail["AuxiliarySource","Only one external quadratic bookkeeping source is expected."],"FMTheoryStage"]];
  If[auxiliary=!={},
   source=First[auxiliary]["Symbol"];
-  quadratic=scalarActionTheory[theory,D[linear,source]];If[FailureQ[quadratic],Throw[quadratic,"FM2TheoryStage"]];
+  quadratic=scalarActionTheory[theory,D[linear,source]];If[FailureQ[quadratic],Throw[quadratic,"FMTheoryStage"]];
   rows=localVertexRows[quadratic]];
  <|"Base"->localVertexRows[base],"Linear"->linear,"Source"->source,"Quadratic"->rows,
    "Ordinary"->Select[localVertexRows[marked],#["Degree"]>2&&(source===None||FreeQ[#["Fields"],source])&]|>
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 
 integrateQuadraticInsertions[theory_,export_,data_,process_,out_,config_]:=Module[
  {source=data["Source"],orders,extra,p},

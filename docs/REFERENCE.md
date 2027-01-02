@@ -1,29 +1,29 @@
-# FeAmMatch2 reference
+# FeAmMatch reference
 
 ## Tools and configuration
 
 Run the commands in the [quick start](../README.md) from the repository root.
-The shell scripts launch `FEAMMATCH2_PYTHON` if set and nonempty, otherwise
+The shell scripts launch `FEAMMATCH_PYTHON` if set and nonempty, otherwise
 `python3` from `PATH`. This interpreter must be able to read the configuration
 before `PythonExecutable` takes effect. For TOML, use Python 3.11+ or install
 `tomli` in the Python 3.9/3.10 environment that starts the scripts.
 
-Set `FM2_TOOLCHAIN` to select another TOML or legacy JSON file. For each tool,
+Set `FM_TOOLCHAIN` to select another TOML or legacy JSON file. For each tool,
 a nonempty entry in the selected file takes precedence over the corresponding
 environment variable. The resolver then tries executable discovery where
-available. Set `FEAMMATCH2_PYTHON` and `PythonExecutable` to the same path
+available. Set `FEAMMATCH_PYTHON` and `PythonExecutable` to the same path
 if you want a single interpreter for startup and runtime.
 
 | Key | Environment variable | Expected value |
 |---|---|---|
-| `WolframExecutable` | `FEAMMATCH2_WOLFRAM` | Wolfram Kernel executable |
-| `JuliaExecutable` | `FEAMMATCH2_JULIA` | Julia executable |
-| `PythonExecutable` | `FEAMMATCH2_PYTHON` | Python executable |
-| `FORMExecutable` | `FEAMMATCH2_FORM` | FORM executable |
-| `TFORMExecutable` | `FEAMMATCH2_TFORM` | Optional TFORM executable for FeAmGen algebra |
-| `QGRAFExecutable` | `FEAMMATCH2_QGRAF` | QGRAF executable |
+| `WolframExecutable` | `FEAMMATCH_WOLFRAM` | Wolfram Kernel executable |
+| `JuliaExecutable` | `FEAMMATCH_JULIA` | Julia executable |
+| `PythonExecutable` | `FEAMMATCH_PYTHON` | Python executable |
+| `FORMExecutable` | `FEAMMATCH_FORM` | FORM executable |
+| `TFORMExecutable` | `FEAMMATCH_TFORM` | Optional TFORM executable for FeAmGen algebra |
+| `QGRAFExecutable` | `FEAMMATCH_QGRAF` | QGRAF executable |
 | `FeynRulesDirectory` | `FEYNRULES_DIRECTORY` | Directory containing `FeynRules.m` |
-| `ABC4EFTDirectory` | `FEAMMATCH2_ABC4EFT` | Directory containing `Kernel/init.m` |
+| `ABC4EFTDirectory` | `FEAMMATCH_ABC4EFT` | Directory containing `Kernel/init.m` |
 
 If TFORM is unspecified, FeAmGen uses serial FORM.
 
@@ -54,7 +54,7 @@ The [example inputs](../example/example1/input/) show the complete FeynRules for
 The UV and EFT Green actions are separate files. Define `M$ClassesDescription`,
 `M$Parameters` and `Ltot` in each file. Scalar components use `FullName -> "light"`
 or `FullName -> "heavy"`. The Green file declares its independent Wilson symbols
-in `FM2$WilsonCoefficients`. The coefficient normalization and sign are set by `Ltot`.
+in `FM$WilsonCoefficients`. The coefficient normalization and sign are set by `Ltot`.
 Only matched light scalar fields may share symbol names between the UV and EFT
 actions; all UV and EFT parameter names (including the EFT reference light mass
 such as `mG`), heavy field names, and reserved export symbols (`h`, `mu`) must
@@ -63,7 +63,7 @@ be disjoint.
 In a Wolfram kernel, from the package root:
 
 ```wolfram
-Get["src/wolfram/FeAmMatch2.wl"];
+Get["src/wolfram/FeAmMatch.wl"];
 task = CreateMatchingTask["/absolute/path/UV.fr", "/absolute/path/EFTGreen.fr",
   <|"Loops" -> 2, "MaxDimension" -> 6|>];
 plan = PlanMatching[task];
@@ -222,11 +222,11 @@ loading files. A failure before matching starts can leave the previous report
 untouched.
 
 To replay a completed run from the repository root, set `out` to the directory
-that contains its report. Use `"results-example1/"` for the [custom output example](../README.md#quick-start). The shell assignment to `FM2_OUTPUT` applies
+that contains its report. Use `"results-example1/"` for the [custom output example](../README.md#quick-start). The shell assignment to `FM_OUTPUT` applies
 only to that command. The following code uses the default directory:
 
 ```wolfram
-Get["src/wolfram/FeAmMatch2.wl"];
+Get["src/wolfram/FeAmMatch.wl"];
 out = "example/example1/output/";
 report = Import[out <> "run-report.json", "RawJSON"];
 If[AssociationQ[report] && report["Status"] === "complete",
@@ -243,7 +243,7 @@ report. To replay those files in a clean checkout, use the following code.
 Only skip the report check for known reference files.
 
 ```wolfram
-Get["src/wolfram/FeAmMatch2.wl"];
+Get["src/wolfram/FeAmMatch.wl"];
 out = "example/example1/output/";
 green = Get[out <> "green/coefficients.wl"];
 map = Get[out <> "physical/coefficient-map.wl"];
@@ -344,7 +344,7 @@ candidates before applying the graph policy in the helper. Both options
 default to `True`. The TOML `[run]` table accepts only the three keys listed
 in [Parallel runs and recovery](#parallel-runs-and-recovery).
 
-For a fresh run with `FM2_KEEP_WORK=1`, open the task directories under
+For a fresh run with `FM_KEEP_WORK=1`, open the task directories under
 the `WorkDirectory` recorded in `run-report.json`. The file
 `graph-decisions.jsonl` records the decision for each graph emitted by QGRAF.
 `zero-momentum-groups.json` records the policy, counts and grouping weights.
@@ -407,7 +407,7 @@ The Wolfram API accepts the same keys in the configuration association.
 Direct kernel calls default to one persistent Julia worker, one FORM worker
 and no disk cache. An explicit `"JuliaWorkers"` value takes precedence over
 both legacy settings. If the count is absent, `"PersistentJuliaWorker" -> False`
-selects zero workers unless `FM2_PERSISTENT_JULIA=1` selects one.
+selects zero workers unless `FM_PERSISTENT_JULIA=1` selects one.
 
 The cache is private to an output directory. Its namespace depends on the
 matching task, package sources, external tools and runtime identities. Diagram
@@ -422,16 +422,16 @@ including jobs for the one-loop counterterm diagrams, tensor reduction and vacuu
 integrals. Each run rebuilds counterterms, performs the Laurent checks and solves for
 the WCs. Cached runs do not regenerate the full Julia diagnostic files.
 Use trusted local output directories. For a complete new graph trace, turn off
-`ReuseIntermediates` and run without `FM2_RESUME`. The cache can be removed when
+`ReuseIntermediates` and run without `FM_RESUME`. The cache can be removed when
 no job is running. The `IntermediateCache` report lists worker counts, hits, misses,
 rejected entries and write errors. Absent counters are zero.
 
-Set `FM2_OUTPUT` to use an alternate output directory. Successful reruns replace
+Set `FM_OUTPUT` to use an alternate output directory. Successful reruns replace
 program outputs from the prior run. A failed run keeps its work directory and
 reports the failed stage and available diagnostic files. To reuse its verified
 generation checkpoints, fix the failure and run again against the same output
-directory with `FM2_RESUME=1`. To retain the detailed work files after success,
-run with `FM2_KEEP_WORK=1`. These files include the graph data, integral jobs and
+directory with `FM_RESUME=1`. To retain the detailed work files after success,
+run with `FM_KEEP_WORK=1`. These files include the graph data, integral jobs and
 the detailed loop assembly.
 
 If the environment check reports a missing executable or marker file, correct
@@ -448,7 +448,7 @@ The optional first argument gives the check output directory. If omitted,
 the script creates a temporary directory.
 
 ```bash
-bash src/check/run.sh "$(mktemp -d /tmp/fm2-check-XXXXXXXX)"
+bash src/check/run.sh "$(mktemp -d /tmp/fm-check-XXXXXXXX)"
 ```
 
 The RGE, map-binding and Green precision tests read `example/example1/output/`
@@ -456,10 +456,10 @@ and `example/example2/output/` by default. Wait for both runs to finish.
 The map-binding test requires any existing report to have status `complete`
 and matching task and coefficient digests. If a default run failed, rerun it
 successfully or point the suite at a completed pair. To test custom outputs,
-pass both directories explicitly. `FM2_OUTPUT` alone does not select the test inputs.
+pass both directories explicitly. `FM_OUTPUT` alone does not select the test inputs.
 
 ```bash
-FM2_RESULT_1="$PWD/results-example1" FM2_RESULT_2="$PWD/results-example2" \
+FM_RESULT_1="$PWD/results-example1" FM_RESULT_2="$PWD/results-example2" \
   bash src/check/run.sh
 ```
 
@@ -472,65 +472,65 @@ and a separate `report.json` in each Wolfram check's subdirectory.
 
 ### Individual Wolfram checks
 
-The following commands assume `FEAMMATCH2_WOLFRAM` points to the kernel.
-The standard suite includes all six checks below. FeAmMatch2 launches batch
+The following commands assume `FEAMMATCH_WOLFRAM` points to the kernel.
+The standard suite includes all six checks below. FeAmMatch launches batch
 kernels with `-pacletreadonly` to avoid intermittent crashes on exit observed
 with Wolfram 14.3 on Apple silicon. Install required paclets before running
 these commands. This flag applies only to the launched kernel.
 
 ```bash
-"$FEAMMATCH2_WOLFRAM" -pacletreadonly -script tests/cache-and-poles.wls
-"$FEAMMATCH2_WOLFRAM" -pacletreadonly -script tests/physics-consistency.wls
-"$FEAMMATCH2_WOLFRAM" -pacletreadonly -script tests/soft-interactions.wls
-"$FEAMMATCH2_WOLFRAM" -pacletreadonly -script tests/soft-mass-rge.wls
-"$FEAMMATCH2_WOLFRAM" -pacletreadonly -script tests/map-binding.wls
-"$FEAMMATCH2_WOLFRAM" -pacletreadonly -script tests/green-precision.wls
+"$FEAMMATCH_WOLFRAM" -pacletreadonly -script tests/cache-and-poles.wls
+"$FEAMMATCH_WOLFRAM" -pacletreadonly -script tests/physics-consistency.wls
+"$FEAMMATCH_WOLFRAM" -pacletreadonly -script tests/soft-interactions.wls
+"$FEAMMATCH_WOLFRAM" -pacletreadonly -script tests/soft-mass-rge.wls
+"$FEAMMATCH_WOLFRAM" -pacletreadonly -script tests/map-binding.wls
+"$FEAMMATCH_WOLFRAM" -pacletreadonly -script tests/green-precision.wls
 ```
 
-Use the same `FM2_RESULT_1` and `FM2_RESULT_2` settings as in the standard suite.
-For the precision test, set `FM2_EVIDENCE_1` and `FM2_EVIDENCE_2`
+Use the same `FM_RESULT_1` and `FM_RESULT_2` settings as in the standard suite.
+For the precision test, set `FM_EVIDENCE_1` and `FM_EVIDENCE_2`
 to the respective retained `loop-evidence.wl` files to compare all six inputs
 at each loop order against the finite terms before truncation.
 
-For example, after running both examples with `FM2_KEEP_WORK=1`, replace
+For example, after running both examples with `FM_KEEP_WORK=1`, replace
 the two paths below with the output directories that contain `run-report.json`.
 
 ```bash
 (
   set -e
-  export FM2_RESULT_1="$PWD/results-example1"
-  export FM2_RESULT_2="$PWD/results-example2"
+  export FM_RESULT_1="$PWD/results-example1"
+  export FM_RESULT_2="$PWD/results-example2"
   evidence() {
-    "${FEAMMATCH2_PYTHON:-python3}" -c 'import json, pathlib, sys
+    "${FEAMMATCH_PYTHON:-python3}" -c 'import json, pathlib, sys
 out = pathlib.Path(sys.argv[1])
 report = json.loads((out / "run-report.json").read_text())
 if report.get("Status") != "complete":
     sys.exit(f"No completed run in {out}")
 work = report.get("WorkDirectory")
 if not work:
-    sys.exit("Rerun with FM2_KEEP_WORK=1 to retain loop evidence.")
+    sys.exit("Rerun with FM_KEEP_WORK=1 to retain loop evidence.")
 print(pathlib.Path(work) / "loop-evidence.wl")' "$1"
   }
-  FM2_EVIDENCE_1="$(evidence "$FM2_RESULT_1")"
-  FM2_EVIDENCE_2="$(evidence "$FM2_RESULT_2")"
-  export FM2_EVIDENCE_1 FM2_EVIDENCE_2
-  "$FEAMMATCH2_WOLFRAM" -pacletreadonly -script tests/green-precision.wls
+  FM_EVIDENCE_1="$(evidence "$FM_RESULT_1")"
+  FM_EVIDENCE_2="$(evidence "$FM_RESULT_2")"
+  export FM_EVIDENCE_1 FM_EVIDENCE_2
+  "$FEAMMATCH_WOLFRAM" -pacletreadonly -script tests/green-precision.wls
 )
 ```
 
 ### Retained results and counterterm omissions
 
 Run the omission test separately. It reads the first example's
-`run-report.json` from `FM2_OUTPUT` and locates the retained work directory
+`run-report.json` from `FM_OUTPUT` and locates the retained work directory
 through its `WorkDirectory` field. Use the same output directory for both
 commands. The subshell keeps this setting local to the test.
 
 ```bash
 (
   set -e
-  export FM2_OUTPUT="$(mktemp -d /tmp/fm2-regression-XXXXXX)/example1"
-  FM2_KEEP_WORK=1 bash example/example1/run.sh
-  "$FEAMMATCH2_WOLFRAM" -pacletreadonly -script tests/counterterm-omissions.wls
+  export FM_OUTPUT="$(mktemp -d /tmp/fm-regression-XXXXXX)/example1"
+  FM_KEEP_WORK=1 bash example/example1/run.sh
+  "$FEAMMATCH_WOLFRAM" -pacletreadonly -script tests/counterterm-omissions.wls
 )
 ```
 
@@ -538,7 +538,7 @@ To inspect a retained two-loop run, load the package and read the trusted
 local file with `Get`. Set `out` to the example output directory.
 
 ```wolfram
-Get["src/wolfram/FeAmMatch2.wl"];
+Get["src/wolfram/FeAmMatch.wl"];
 out = "results-example1";
 report = Import[FileNameJoin[{out, "run-report.json"}], "RawJSON"];
 If[AssociationQ[report] && report["Status"] === "complete" &&
@@ -546,7 +546,7 @@ If[AssociationQ[report] && report["Status"] === "complete" &&
   file = FileNameJoin[{report["WorkDirectory"], "loop-evidence.wl"}];
   two = Get[file];
   one = two["OneLoop"],
-  Print["A completed run with FM2_KEEP_WORK=1 is required."]; Abort[]
+  Print["A completed run with FM_KEEP_WORK=1 is required."]; Abort[]
 ];
 ```
 

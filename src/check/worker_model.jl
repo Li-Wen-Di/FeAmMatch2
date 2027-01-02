@@ -55,10 +55,10 @@ end
         touch(joinpath(dir, "tasks.tsv"))
         # Process a valid empty queue before sending a retired three-field request.
         status = joinpath(dir, "old-status")
-        input = IOBuffer("FM2_QUEUE\t$dir\t1\nold-card\t$dir\t$status\n")
+        input = IOBuffer("FM_QUEUE\t$dir\t1\nold-card\t$dir\t$status\n")
         output, errors = IOBuffer(), IOBuffer()
         proc = run(pipeline(ignorestatus(cmd), stdin=input, stdout=output, stderr=errors))
-        @test occursin("FM2_WORKER_READY", String(take!(output)))
+        @test occursin("FM_WORKER_READY", String(take!(output)))
         @test isfile(joinpath(dir, "done-1"))
         @test !success(proc)
         @test occursin("Invalid worker request", String(take!(errors)))

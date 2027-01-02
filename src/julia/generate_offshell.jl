@@ -42,25 +42,25 @@ end
 
 function generate_offshell(path::String, model_paths::Vector{String},
                            cache=WorkerModelCache(), stats=Dict{String,Any}())
-    empty!(FeAmGen.FM2_SCALAR_ZERO_EXTERNAL)
+    empty!(FeAmGen.FM_SCALAR_ZERO_EXTERNAL)
     input = YAML.load_file(path)
-    if get(get(input, "fm2_graph_policy", Dict()), "zero_external_momenta", false)
+    if get(get(input, "fm_graph_policy", Dict()), "zero_external_momenta", false)
         n_external = length(input["incoming"]) + length(input["outgoing"])
         # FeAmGen uses lowercase k for massless external auxiliary particles.
         # Both conventions represent external momenta and are zero in this mode.
         for i in 1:n_external, prefix in ("K", "k")
-            FeAmGen.FM2_SCALAR_ZERO_EXTERNAL[FeAmGen.Basic("$prefix$i")] = FeAmGen.Basic(0)
+            FeAmGen.FM_SCALAR_ZERO_EXTERNAL[FeAmGen.Basic("$prefix$i")] = FeAmGen.Basic(0)
         end
     end
     dir = dirname(path)
-    stats["TaskID"] = input["fm2_helper_task_id"]
+    stats["TaskID"] = input["fm_helper_task_id"]
     started = time_ns()
     model, reused = worker_model(input, model_paths, cache)
     stats["ModelSeconds"] = elapsed_seconds(started)
     stats["ModelReused"] = reused
     started = time_ns()
     FeAmGen.generate_QGRAF_model(model; dir=dir)
-    if get(input, "fm2_include_local_contacts", false)
+    if get(input, "fm_include_local_contacts", false)
         # QGRAF generation handles low-degree vertices through the external
         # source and spurion paths in the matching driver.
         contacts = [
@@ -69,8 +69,8 @@ function generate_offshell(path::String, model_paths::Vector{String},
                      "zero-momentum-source" : "quadratic-spurion")
             for interaction in model.interaction_list if 1 <= length(interaction.link_list) <= 2
         ]
-        write(joinpath(dir,"local-contacts.json"), fm2json(contacts))
-        println("FM2_LOCAL_CONTACTS: ",length(contacts))
+        write(joinpath(dir,"local-contacts.json"), fmjson(contacts))
+        println("FM_LOCAL_CONTACTS: ",length(contacts))
     end
     FeAmGen.logging_model(model; dir=dir)
     FeAmGen.generate_Feynman_diagram(model, input; dir=dir)
@@ -81,34 +81,34 @@ function generate_offshell(path::String, model_paths::Vector{String},
     mv(joinpath(dir,"qgraf_out.dat"),joinpath(dir,"graphs.yaml");force=true)
     # Selection rules are produced by Mathematica and executed by one audited worker
     # for both compressed and uncompressed tasks. No local fallback policy exists.
-    python = ENV["FEAMMATCH2_PYTHON"]
-    helper = ENV["FEAMMATCH2_GRAPH_HELPER"]
+    python = ENV["FEAMMATCH_PYTHON"]
+    helper = ENV["FEAMMATCH_GRAPH_HELPER"]
     source = joinpath(dir,"graphs.yaml")
-    request = Dict("schema"=>"feammatch2.helper-request.v1", "task_id"=>input["fm2_helper_task_id"],
-     "action"=>"select-graphs", "policy"=>input["fm2_graph_policy"], "source"=>source,
+    request = Dict("schema"=>"feammatch.helper-request.v1", "task_id"=>input["fm_helper_task_id"],
+     "action"=>"select-graphs", "policy"=>input["fm_graph_policy"], "source"=>source,
      "output_directory"=>dir, "response_file"=>joinpath(dir,"graph-selection.response.json"),
      "inputs"=>[Dict("path"=>source,"sha256"=>bytes2hex(open(sha256, source)))])
     request_path = joinpath(dir,"graph-selection.request.json")
-    write(request_path, fm2json(request))
+    write(request_path, fmjson(request))
     run(`$python $helper --request $request_path`)
     receipt = YAML.load_file(request["response_file"])
-    receipt["schema"] == "feammatch2.helper-response.v1" || error("Wrong helper response schema")
+    receipt["schema"] == "feammatch.helper-response.v1" || error("Wrong helper response schema")
     receipt["task_id"] == request["task_id"] || error("Wrong helper task identity")
     receipt["status"] == "ok" || error("Graph helper failed")
     selected = YAML.load_file(joinpath(dir,"graphs-selected.json"))
     graphs = Dict{Any,Any}("FeynmanDiagrams" => selected)
     YAML.write_file(joinpath(dir,"qgraf_out.dat"), graphs)
-    println("FM2_AMPLITUDE_REPRESENTATIVES: $(length(selected))")
+    println("FM_AMPLITUDE_REPRESENTATIVES: $(length(selected))")
     stats["SelectionSeconds"] = elapsed_seconds(started)
     stats["AmplitudeSeconds"] = 0.0
     if isempty(selected)
-        println("FM2_OFFSHELL_GENERATION_COMPLETE_EMPTY")
+        println("FM_OFFSHELL_GENERATION_COMPLETE_EMPTY")
         return false
     end
     started = time_ns()
     generate_amplitude_with_cache(model, input, dir)
     stats["AmplitudeSeconds"] = elapsed_seconds(started)
-    println("FM2_OFFSHELL_GENERATION_COMPLETE")
+    println("FM_OFFSHELL_GENERATION_COMPLETE")
     return true
 end
 

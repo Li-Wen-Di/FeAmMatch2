@@ -1,6 +1,6 @@
 (* Restricted external expression parser and scalar graph-amplitude import. *)
 ClearAll[modelSymbol];
-modelSymbol[name_String]:=Symbol["FeAmMatch2`Model`"<>StringReplace[name,"_"->"$u"]];
+modelSymbol[name_String]:=Symbol["FeAmMatch`Model`"<>StringReplace[name,"_"->"$u"]];
 
 (* Graphs in one batch share denominators and coupling definitions. The
    external substitutions are part of the key, including zero momenta. *)

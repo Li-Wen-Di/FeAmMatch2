@@ -107,7 +107,7 @@ LaurentVacuum[expression_,e_Symbol,mu_,order_Integer,config_Association]:=Block[
  scalarSymbols=DeleteDuplicates[Cases[{expr,Values[table]},x_Symbol/;!MemberQ[{e,VacuumIntegral,SP,Clausen2},x],Infinity]];
  constants=DeleteDuplicates[Join[constantAtoms,scalarSymbols]];
  rules=Join[MapIndexed[#1->Symbol["fmConstant"<>ToString[First[#2]]]&,constants],{e->Symbol["fmEpsilon"]}];
- back=rules/.Rule[x_,y_]:>Rule[Symbol["FeAmMatch2`FORM`"<>SymbolName[y]],x];
+ back=rules/.Rule[x_,y_]:>Rule[Symbol["FeAmMatch`FORM`"<>SymbolName[y]],x];
  Do[
   coeffText=compileMappedEpsilon[Last[row],e,rules];
   If[FailureQ[coeffText],Return[coeffText]];

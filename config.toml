@@ -7,7 +7,7 @@ JuliaExecutable = ""
 PythonExecutable = ""
 # Example: "/Users/you/opt/form/bin/form"
 FORMExecutable = ""
-# Optional. A blank value uses serial FORM unless FEAMMATCH2_TFORM is set.
+# Optional. A blank value uses serial FORM unless FEAMMATCH_TFORM is set.
 # Example: "/Users/you/opt/form/bin/tform"
 TFORMExecutable = ""
 # Example: "/Users/you/opt/qgraf/bin/qgraf"

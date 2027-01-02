@@ -77,7 +77,7 @@ def compress(graphs):
         records.append({'canonical_sha256':hashlib.sha256(repr(key).encode()).hexdigest(),
                         'representative_diagram':graph['diagram_index'],
                         'summed_symmetry_factor':str(group['weight']),'emitted':group['weight']!=0,'members':group['members']})
-    return representatives,{'schema':'feammatch2.zero-momentum-groups.v1',
+    return representatives,{'schema':'feammatch.zero-momentum-groups.v1',
         'condition':'nonderivative real scalars; all external momenta zero',
         'labeled_diagrams':labeled_count,'representatives':len(representatives),'groups':records}
 
@@ -89,7 +89,7 @@ def main():
     reps,report=compress(json.loads(Path(args.source).read_text()))
     Path(args.output).write_text(json.dumps(reps,separators=(',',':'))+'\n')
     Path(args.report).write_text(json.dumps(report,separators=(',',':'))+'\n')
-    print('FM2_ZERO_MOMENTUM_GROUPS:',report['labeled_diagrams'],'->',report['representatives'],flush=True)
+    print('FM_ZERO_MOMENTUM_GROUPS:',report['labeled_diagrams'],'->',report['representatives'],flush=True)
 
 
 if __name__=='__main__':

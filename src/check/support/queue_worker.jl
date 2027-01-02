@@ -16,11 +16,11 @@ function probe(card, root, state)
     return state
 end
 
-println("FM2_WORKER_READY")
+println("FM_WORKER_READY")
 flush(stdout)
 for line in eachline(stdin)
     line == "quit" && break
     tag, dir, slot = String.(split(line, '\t'))
-    tag == "FM2_QUEUE" || error("wrong protocol")
+    tag == "FM_QUEUE" || error("wrong protocol")
     drain_generation_queue(probe, dir, slot, nothing)
 end

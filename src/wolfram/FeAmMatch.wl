@@ -1,5 +1,5 @@
 (* Mathematica stage adapters with bundled FORM reduction assets. *)
-BeginPackage["FeAmMatch2`"];
+BeginPackage["FeAmMatch`"];
 ScalarJet::usage="ScalarJet[field,{mu,...}] is an inert commuting derivative of a real scalar; repeated Lorentz labels are contracted.";
 LoadUVModel::usage="LoadUVModel[file or association] loads an independent scalar UV action and its field/parameter metadata.";
 LoadEFTModel::usage="LoadEFTModel[file or association] loads a user-defined EFT Green action and independent Wilson coefficients.";
@@ -87,11 +87,11 @@ expandTerms[expr_]:=Module[{expanded=Expand[expr]},If[Head[expanded]===Plus,List
 readExpression[path_]:=Module[{text,held},
  If[!FileExistsQ[path],Return[fail["Output","FORM did not write the declared output."]]];
  text=StringReplace[Import[path,"Text"],{"\n"->"","\r"->"",";"->""}];
- held=Block[{$Context="FeAmMatch2`FORM`",$ContextPath={"System`"}},Quiet[Check[ToExpression[text,InputForm,HoldComplete],$Failed]]];
+ held=Block[{$Context="FeAmMatch`FORM`",$ContextPath={"System`"}},Quiet[Check[ToExpression[text,InputForm,HoldComplete],$Failed]]];
  If[held===$Failed,Return[fail["OutputSyntax","FORM expression could not be read."]]];
  (* The only evaluated input here is our own FORM-generated output. *)
- ReleaseHold[held/.{FeAmMatch2`FORM`rat[x_]:>x,FeAmMatch2`FORM`F->VacuumIntegral,
-   FeAmMatch2`FORM`rat->Divide,FeAmMatch2`FORM`ddts->SP,FeAmMatch2`FORM`fmVD->VacuumDenominator,FeAmMatch2`FORM`fmImag->I,Dot->SP}]
+ ReleaseHold[held/.{FeAmMatch`FORM`rat[x_]:>x,FeAmMatch`FORM`F->VacuumIntegral,
+   FeAmMatch`FORM`rat->Divide,FeAmMatch`FORM`ddts->SP,FeAmMatch`FORM`fmVD->VacuumDenominator,FeAmMatch`FORM`fmImag->I,Dot->SP}]
 ];
 
 prepareSunsetReduction[idx_List,masses_List,config_Association]:=Module[
@@ -113,7 +113,7 @@ prepareSunsetReduction[idx_List,masses_List,config_Association]:=Module[
  If[!StringQ[header]||!FileExistsQ[header],Return[fail["SunsetHeader","Bundled sunset header is missing, or SunsetHeader override is invalid."]]];
  symbols=DeleteDuplicates[Cases[m,_Symbol,Infinity]];
  rules=MapIndexed[#1->Symbol["fmMass"<>ToString[First[#2]]]&,symbols];
- back=rules/.Rule[x_,y_]:>Rule[Symbol["FeAmMatch2`FORM`"<>SymbolName[y]],x];
+ back=rules/.Rule[x_,y_]:>Rule[Symbol["FeAmMatch`FORM`"<>SymbolName[y]],x];
  mtxt=formText/@(m/.rules);
  If[!FreeQ[mtxt,$Failed],Return[fail["MassSyntax","Masses must be exact numbers or polynomial expressions in mass symbols."]]];
  nmax=Max[4,Total[a]+1];
@@ -148,14 +148,14 @@ projectTensorRows[rows_,pairs_,config_]:=Catch[Module[
    If[!KeyExistsQ[templates,key],
     projected=Block[{$useTensorTemplates=False},
      ReduceVacuumTensor[Times@@MapThread[SP,{key,legs}],DeleteDuplicates[key],legs,config]];
-    If[FailureQ[projected],Throw[projected,"FM2Projector"]];
+    If[FailureQ[projected],Throw[projected,"FMProjector"]];
     AppendTo[jobs,projected["Job"]];
     AssociateTo[templates,key->projected["Expression"]]];
    Last[row] (templates[key]/.Thread[legs->(Last/@slots)])],
   {row,rows}];
  <|"Expression"->Expand[Total[terms]/.SP[a_,b_]:>SP@@Sort[{a,b}]],
    "Stage"->"exact_D_vacuum_tensor_reduced","Rank"->rank,"Jobs"->jobs,"PhysicalCoefficients"->Null|>
-],"FM2Projector"];
+],"FMProjector"];
 
 ReduceVacuumTensor[polynomial_,loops_List,external_List,config_Association]:=Module[
  {opiter,all,symbols,rules,back,parts,mixedSPs,mixedPairs,coeffRules,slots,powers,rem,n,rank=0,strings={},str,source,cfg,job,expr,retainAssets,incDir},
@@ -180,7 +180,7 @@ ReduceVacuumTensor[polynomial_,loops_List,external_List,config_Association]:=Mod
  symbols=DeleteDuplicates[Cases[{polynomial,all},x_Symbol/;x=!=D,Infinity]];
  rules=Join[MapIndexed[#1->Symbol["fmV"<>ToString[First[#2]]]&,all],
     MapIndexed[#1->Symbol["fmC"<>ToString[First[#2]]]&,Complement[symbols,all,{SP}]]];
- back=rules/.Rule[x_,y_]:>Rule[Symbol["FeAmMatch2`FORM`"<>SymbolName[y]],x];
+ back=rules/.Rule[x_,y_]:>Rule[Symbol["FeAmMatch`FORM`"<>SymbolName[y]],x];
  Do[
   {powers,rem}={First[row],Last[row]};
   If[TrueQ[rem===0],Continue[]];

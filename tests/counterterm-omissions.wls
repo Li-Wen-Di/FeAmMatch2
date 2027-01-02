@@ -1,13 +1,13 @@
-(* Run after example1 with FM2_KEEP_WORK=1. Only read trusted local artifacts.
+(* Run after example1 with FM_KEEP_WORK=1. Only read trusted local artifacts.
    Replay the EFT quadratic insertion against the same generated diagrams,
    tagging each tree-level dimension-six and dimension-eight coefficient. *)
 $HistoryLength=0;
 root=DirectoryName[$InputFileName,2];
-Get[FileNameJoin[{root,"src","wolfram","FeAmMatch2.wl"}]];
-Begin["FeAmMatch2`Private`"];
+Get[FileNameJoin[{root,"src","wolfram","FeAmMatch.wl"}]];
+Begin["FeAmMatch`Private`"];
 requireTest[name_,test_]:=(Print[name,"  ",TrueQ[test]];If[!TrueQ[test],Exit[1]]);
 example=FileNameJoin[{Global`root,"example","example1"}];
-out=Replace[Environment["FM2_OUTPUT"],Except[_String]:>FileNameJoin[{example,"output"}]];
+out=Replace[Environment["FM_OUTPUT"],Except[_String]:>FileNameJoin[{example,"output"}]];
 report=Import[FileNameJoin[{out,"run-report.json"}],"RawJSON"];
 work=report["WorkDirectory"];
 input=FileNameJoin[{example,"input"}];

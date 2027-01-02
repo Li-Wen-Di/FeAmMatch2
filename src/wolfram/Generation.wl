@@ -3,9 +3,9 @@ ClearAll[prepareOffshellTask,finishOffshellTask];
 generationWorkerSpec[config_,dir_]:=<|"Directory"->dir,
  "Command"->juliaCommand[config,{"-O1",FileNameJoin[{toolRoot[],"src","julia","worker.jl"}]}],
  "Environment"->{"FORM"->config["FORMExecutable"],"TFORM"->Lookup[config,"TFORMExecutable",""],
-   "QGRAF"->config["QGRAFExecutable"],"FEAMMATCH2_REAL_QGRAF"->config["QGRAFExecutable"],
-   "FEAMMATCH2_PYTHON"->config["PythonExecutable"],
-   "FEAMMATCH2_GRAPH_HELPER"->FileNameJoin[{toolRoot[],"src","python","entry.py"}]}|>;
+   "QGRAF"->config["QGRAFExecutable"],"FEAMMATCH_REAL_QGRAF"->config["QGRAFExecutable"],
+   "FEAMMATCH_PYTHON"->config["PythonExecutable"],
+   "FEAMMATCH_GRAPH_HELPER"->FileNameJoin[{toolRoot[],"src","python","entry.py"}]}|>;
 
 (* Overlap package loading and first compilation with basis resolution and
    theory export. Resume and intermediate-cache runs stay lazy. *)
@@ -30,14 +30,14 @@ prepareOffshellTask[theory_Association,inputCard_Association,output_String,task_
  If[!AllTrue[{launcher,qgraf,python},StringQ[#]&&FileExistsQ[#]&],Return[fail["GeneratorToolchain","Declare JuliaExecutable, QGRAFExecutable and PythonExecutable."]]];
  helper=FileNameJoin[{toolRoot[],"src","python","entry.py"}];scripts=FileNameJoin[{toolRoot[],"src","julia"}];
  card=inputCard;
- policy=<|"schema"->"feammatch2.graph-policy.v1","matching_object"->Lookup[task,"matching_object","1LPI"],"light_fields"->card["fm2_light_fields"],
-  "auxiliary_external_fields"->Lookup[card,"fm2_auxiliary_external_fields",{}],
-  "external_only_fields"->Lookup[card,"fm2_external_only_fields",{}],
-  "tadpole_free"->card["fm2_tadpole_free"],"zero_boundary_vertices"->card["fm2_zero_boundary_vertices"],"max_zero_vertices"->card["fm2_max_zero_vertices"],
-  "compress_zero_momentum"->TrueQ[card["fm2_zero_momentum_compression"]],"zero_external_momenta"->TrueQ[config["ZeroExternalForPotentialTasks"]],"derivative_order"->task["momentum_order"]|>;
+ policy=<|"schema"->"feammatch.graph-policy.v1","matching_object"->Lookup[task,"matching_object","1LPI"],"light_fields"->card["fm_light_fields"],
+  "auxiliary_external_fields"->Lookup[card,"fm_auxiliary_external_fields",{}],
+  "external_only_fields"->Lookup[card,"fm_external_only_fields",{}],
+  "tadpole_free"->card["fm_tadpole_free"],"zero_boundary_vertices"->card["fm_zero_boundary_vertices"],"max_zero_vertices"->card["fm_max_zero_vertices"],
+  "compress_zero_momentum"->TrueQ[card["fm_zero_momentum_compression"]],"zero_external_momenta"->TrueQ[config["ZeroExternalForPotentialTasks"]],"derivative_order"->task["momentum_order"]|>;
  If[TrueQ[policy["compress_zero_momentum"]]&&(!TrueQ[policy["zero_external_momenta"]]||task["momentum_order"]>0),Return[fail["GraphCompressionPolicy","Compression is allowed only for zero-external-momentum potential tasks."]]];
- AssociateTo[card,{"fm2_graph_policy"->policy,
-  "fm2_qgraf_preselection"->TrueQ[Lookup[config,"QGRAFPreselection",True]]}];
+ AssociateTo[card,{"fm_graph_policy"->policy,
+  "fm_qgraf_preselection"->TrueQ[Lookup[config,"QGRAFPreselection",True]]}];
  If[policy["zero_external_momenta"],
   AssociateTo[card,"momentum_symmetry"->Table[{"K"<>ToString[i],"0"},{i,task["legs"]}]]];
  dependencies=Join[{FileNameJoin[{DirectoryName[$packageFile],"Generation.wl"}],helper,launcher,qgraf},
@@ -47,7 +47,7 @@ prepareOffshellTask[theory_Association,inputCard_Association,output_String,task_
  identity=theoryIdentity[{theory["Identity"],card,Lookup[config,"PythonIdentity",<||>],Lookup[config,"ExternalSourceIdentity",None],
    toolHash/@dependencies,ufoInputIdentity/@modelFiles}];
  marker=FileNameJoin[{dir,"generation.json"}];outputs={"amplitudes.json","graphs-selected.json","graph-decisions.jsonl","zero-momentum-groups.json","graph-selection.request.json","graph-selection.response.json","qgraf.request.json","qgraf.response.json","model.qgraf.used"};
- If[TrueQ[card["fm2_qgraf_preselection"]],AppendTo[outputs,"qgraf.used.dat"]];
+ If[TrueQ[card["fm_qgraf_preselection"]],AppendTo[outputs,"qgraf.used.dat"]];
  If[FileExistsQ[marker],previous=Import[marker,"RawJSON"];
   If[Lookup[previous,"input_sha256",""]===identity&&And@@Table[FileExistsQ[FileNameJoin[{dir,f}]]&&Lookup[Lookup[previous,"output_sha256",<||>],f,""]===IntegerString[FileHash[FileNameJoin[{dir,f}],"SHA256"],16,64],{f,outputs}],
    Return[<|"Stage"->"amplitudes_generated","Directory"->dir,"Graphs"->previous["graphs"],"Task"->task["id"],"VertexOrder"->vertexOrder,"Cache"->"content_verified_hit"|>]]];
@@ -59,14 +59,14 @@ prepareOffshellTask[theory_Association,inputCard_Association,output_String,task_
  prior=Select[FileNames["*",dir],DirectoryQ[#]&&(StringEndsQ[#,"_amplitudes"]||StringEndsQ[#,"_visuals"])&];
  If[prior=!={},archive=FileNameJoin[{dir,"previous-generations",CreateUUID[]}];CreateDirectory[archive,CreateIntermediateDirectories->True];
   Do[RenameDirectory[path,FileNameJoin[{archive,FileNameTake[path]}]],{path,prior}]];
- AssociateTo[card,"fm2_helper_task_id"->(task["id"]<>"-V"<>ToString[vertexOrder]<>"-"<>CreateUUID[])];
+ AssociateTo[card,"fm_helper_task_id"->(task["id"]<>"-V"<>ToString[vertexOrder]<>"-"<>CreateUUID[])];
  (* YAML.jl rejects literal tab indentation even for JSON flow documents. *)
  Export[FileNameJoin[{dir,"process.json"}],StringReplace[ExportString[card,"RawJSON"],"\t"->"  "],"Text"];
  shim=FileNameJoin[{dir,"qgraf"}];
- shimText="#!"<>python<>"\nimport sys,json,hashlib\nfrom pathlib import Path\nsys.path.insert(0,"<>ExportString[DirectoryName[helper],"RawJSON"]<>")\nimport entry\np=Path('model.qgraf')\nr={'schema':'feammatch2.helper-request.v1','task_id':"<>ExportString[card["fm2_helper_task_id"]<>"-qgraf","RawJSON"]<>",'action':'qgraf-run','directory':str(Path.cwd()),'executable':"<>ExportString[qgraf,"RawJSON"]<>",'response_file':str(Path('qgraf.response.json').resolve()),'inputs':[{'path':str(f.resolve()),'sha256':entry.sha(f)} for f in (p,Path('qgraf.dat'),Path('process.json'))]}\nPath('qgraf.request.json').write_text(json.dumps(r))\nsys.argv=['entry','--request','qgraf.request.json']\nraise SystemExit(entry.main())\n";
+ shimText="#!"<>python<>"\nimport sys,json,hashlib\nfrom pathlib import Path\nsys.path.insert(0,"<>ExportString[DirectoryName[helper],"RawJSON"]<>")\nimport entry\np=Path('model.qgraf')\nr={'schema':'feammatch.helper-request.v1','task_id':"<>ExportString[card["fm_helper_task_id"]<>"-qgraf","RawJSON"]<>",'action':'qgraf-run','directory':str(Path.cwd()),'executable':"<>ExportString[qgraf,"RawJSON"]<>",'response_file':str(Path('qgraf.response.json').resolve()),'inputs':[{'path':str(f.resolve()),'sha256':entry.sha(f)} for f in (p,Path('qgraf.dat'),Path('process.json'))]}\nPath('qgraf.request.json').write_text(json.dumps(r))\nsys.argv=['entry','--request','qgraf.request.json']\nraise SystemExit(entry.main())\n";
  Export[shim,StringReplace[shimText,"\\/"->"/"],"Text"];job=runExternal[{"/bin/chmod","+x",shim},dir,"qgraf-shim"];If[FailureQ[job],Return[job]];
  Join[generationWorkerSpec[config,dir],<|"Stage"->"generation_prepared","Task"->task["id"],"VertexOrder"->vertexOrder,
-   "TaskID"->card["fm2_helper_task_id"],
+   "TaskID"->card["fm_helper_task_id"],
    "Card"->FileNameJoin[{dir,"process.json"}],"Models"->FileNameJoin[{root,"models"}],
    "Marker"->marker,"Identity"->identity,"Outputs"->outputs|>]
 ];

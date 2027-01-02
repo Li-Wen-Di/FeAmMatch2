@@ -20,14 +20,14 @@ diagramUVActionCounterterms[task_,vertices_List,out_,cfg_]:=Catch[Module[
  processes=Map[Join[#,<|"generator_vertex_orders"->Select[#["generator_vertex_orders"],#<=2&]|>]&,processes];
  raw=ComputeTheoryAmplitudes[task,1,out,Join[cfg,<|"Processes"->processes,
   "ExtractUVPoles"->True,"TadpoleFree"->False,"EpsilonOrder"->matchingPrecision[task["Request"]]["UVPoleEpsilonOrder"]|>]];
- If[FailureQ[raw],Throw[raw,"FM2TheoryStage"]];
+ If[FailureQ[raw],Throw[raw,"FMTheoryStage"]];
  monomial[ch_]:=(Times@@ch)/(Times@@(Factorial/@Values[Counts[ch]]));
  local[records_]:=-Total[(Factor[theoryPolePart[#["LaurentExpression"],eps,1]]monomial[#["Channel"]])&/@records];
  tadpole=Expand[local[Select[raw["Records"],#["Order"]===1&]]];
  bubble=Expand[local[Select[raw["Records"],#["Order"]===2&]]];
  If[!FreeQ[tadpole+bubble,_SP]||
     !AllTrue[Select[raw["Records"],#["Order"]>2&],Expand[theoryPolePart[#["LaurentExpression"],eps,1]]===0&],
-  Throw[fail["UVPoleProjection","The one-loop renormalizable scalar poles must be local potential terms."],"FM2TheoryStage"]];
+  Throw[fail["UVPoleProjection","The one-loop renormalizable scalar poles must be local potential terms."],"FMTheoryStage"]];
  finiteHeavyTadpole=If[convention==="heavy_tadpole_free",
    -Total[Table[f raw["Channels"][theoryChannelKey[{f}]]["Expression"],
      {f,Lookup[Select[uv["Fields"],#["Role"]==="heavy"&],"Symbol"]}]],0];
@@ -37,13 +37,13 @@ diagramUVActionCounterterms[task_,vertices_List,out_,cfg_]:=Catch[Module[
      theoryPolePart[finiteHeavyTadpole,eps,1],0]];
  (* The optional overall-pole audit uses the general two-loop UV action. *)
  overall=theoryUVActionCounterterms[task];
- If[FailureQ[overall],Throw[overall,"FM2TheoryStage"]];
+ If[FailureQ[overall],Throw[overall,"FMTheoryStage"]];
  vacuum=overall["UniversalUVPoles"]["PotentialOneLoopByTopology"]["Vacuum"];
  writeResultArtifact[out,"uv-1pi-amplitudes",raw];
  <|"OneLoop"->Expand[local-vacuum],"TwoLoop"->overall["TwoLoop"],"TadpoleConvention"->convention,
    "PotentialPolesByTopology"-><|"Vacuum"->vacuum,"Tadpole"->-tadpole,"Bubble"->-bubble|>,
    "HeavyTadpoleCancellation"->Expand[finiteHeavyTadpole],"DiagramAmplitudes"->raw|>
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 
 diagramEFTCounterterms[task_,eft_,baseRules_,processes_,out_,cfg_,response_:Automatic]:=Catch[Module[
  {uv=task["UV"],target=task["EFT"],massRules,weights,reference,correction,prepared,
@@ -52,36 +52,36 @@ diagramEFTCounterterms[task_,eft_,baseRules_,processes_,out_,cfg_,response_:Auto
  massRules=Table[f["Mass"]->SelectFirst[uv["Fields"],#["Symbol"]===(f["Symbol"]/.task["LightFieldMap"])&]["Mass"],
    {f,eft["Fields"]}];
  reference=scalarActionTheory[eft,(eft["Lagrangian"]-freeScalarAction[eft])/.baseRules/.massRules];
- If[FailureQ[reference],Throw[reference,"FM2TheoryStage"]];
+ If[FailureQ[reference],Throw[reference,"FMTheoryStage"]];
  If[AnyTrue[reference["Terms"],#["FieldDegree"]<=2&&#["Coefficient"]=!=0&],
-   Throw[fail["LocalPoleFreeKernel","Tree quadratic action must equal the declared EFT reference kernel."],"FM2TheoryStage"]];
+   Throw[fail["LocalPoleFreeKernel","Tree quadratic action must equal the declared EFT reference kernel."],"FMTheoryStage"]];
  weights=Association[Table[c->Max[0,-eft["Parameters"][c]["Dimension"]],{c,eft["WilsonCoefficients"]}]];
- vertices=theoryVertices[eft];If[FailureQ[vertices],Throw[vertices,"FM2TheoryStage"]];
+ vertices=theoryVertices[eft];If[FailureQ[vertices],Throw[vertices,"FMTheoryStage"]];
  graphProcesses=diagramProcess[eft,vertices,#["EFTFields"],#,"1PI",1]&/@processes;
  settings=Join[cfg,<|"ExtractUVPoles"->True,"EpsilonOrder"->matchingPrecision[task["Request"]]["EFTPoleEpsilonOrder"],"TadpoleFree"->False,
   "Processes"->graphProcesses,"CoefficientRules"->Join[baseRules,massRules],"CouplingWeights"->weights|>];
  base=ComputeTheoryAmplitudes[task,1,out<>"/base",Join[settings,<|"GenerationTheory"->eft|>]];
- If[FailureQ[base],Throw[base,"FM2TheoryStage"]];
+ If[FailureQ[base],Throw[base,"FMTheoryStage"]];
  basePoles=transformTheoryChannels[base["Channels"],Function[ch,Factor[theoryPolePart[ch["Expression"],eps,1]]]];
  projectBack[polynomials_]:=projectWithResponse[target,polynomials,0,matrix];
- project=projectBack[basePoles];If[FailureQ[project],Throw[project,"FM2TheoryStage"]];
+ project=projectBack[basePoles];If[FailureQ[project],Throw[project,"FMTheoryStage"]];
  baseAction=-project["Lagrangian"];
  directions=Lookup[cfg,"PoleDirections",{}];records=base["Records"];
  derivativePoles=transformTheoryChannels[basePoles,Function[ch,0]];
  If[directions=!={},
   correction=Total[(Last[#] D[target["Lagrangian"],First[#]])&/@directions];
-  prepared=PrepareInsertionTheory[eft,correction];If[FailureQ[prepared],Throw[prepared,"FM2TheoryStage"]];
+  prepared=PrepareInsertionTheory[eft,correction];If[FailureQ[prepared],Throw[prepared,"FMTheoryStage"]];
   dirWeights=Join[weights,Association[(#["Coefficient"]->Max[0,#["Dimension"]-4])&/@prepared["Vertices"]]];
   direction=ComputeTheoryAmplitudes[task,1,out<>"/direction",Join[settings,<|
    "GenerationTheory"->prepared["Theory"],"InsertionSymbol"->prepared["Marker"],
    "CoefficientRules"->Join[baseRules,massRules,prepared["CoefficientRules"]],"CouplingWeights"->dirWeights|>]];
-  If[FailureQ[direction],Throw[direction,"FM2TheoryStage"]];
+  If[FailureQ[direction],Throw[direction,"FMTheoryStage"]];
   derivativePoles=transformTheoryChannels[direction["Channels"],Function[ch,Factor[theoryPolePart[ch["Expression"],eps,1]]]];
-  dproject=projectBack[derivativePoles];If[FailureQ[dproject],Throw[dproject,"FM2TheoryStage"]];
+  dproject=projectBack[derivativePoles];If[FailureQ[dproject],Throw[dproject,"FMTheoryStage"]];
   derivativeAction=-dproject["Lagrangian"];records=Join[records,direction["Records"]]];
  writeResultArtifact[out,"eft-one-loop-counterterms",<|"Action"->baseAction,"DirectionAction"->derivativeAction,
    "GraphRecords"->records,"Channels"->basePoles,"DirectionChannels"->derivativePoles|>];
  <|"Stage"->"eft_1pi_poles_complete","Channels"->basePoles,"DirectionChannels"->derivativePoles,
    "Action"->baseAction,"DirectionAction"->derivativeAction,"GraphRecords"->records,
    "PoleDirections"->directions,"ExternalEFTGraphGeneration"->True|>
-],"FM2TheoryStage"];
+],"FMTheoryStage"];

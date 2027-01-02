@@ -7,7 +7,7 @@ prepareTadpoleReduction[n_Integer,mass_,config_]:=Module[{header,rules,back,sour
  If[!StringQ[header]||!FileExistsQ[header],Return[fail["SunsetHeader","Bundled sunset header is missing, or SunsetHeader override is invalid."]]];
  symbols=DeleteDuplicates[Cases[{mass},_Symbol,Infinity]];
  rules=MapIndexed[#1->Symbol["fmMass"<>ToString[First[#2]]]&,symbols];
- back=rules/.Rule[x_,y_]:>Rule[Symbol["FeAmMatch2`FORM`"<>SymbolName[y]],x];
+ back=rules/.Rule[x_,y_]:>Rule[Symbol["FeAmMatch`FORM`"<>SymbolName[y]],x];
  nmax=Max[2,n];
  source="#include sunset-proc.h\n#define N \""<>ToString[nmax]<>"\"\nCF F;\nSymbols a1,a2,a3,m1,m2,m3,D"<>
    If[symbols=!={},","<>StringRiffle[formText/@(symbols/.rules),","],""]<>";\nOff Statistics;\nL Result=F("<>ToString[n]<>","<>formText[mass/.rules]<> ");\n#call OneLoopRecursion\nid F(0,m1?)=0;\n.sort\nFormat Mathematica;\n#write <result.out> \"%E\",Result\n.end\n";

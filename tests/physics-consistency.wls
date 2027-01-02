@@ -1,8 +1,8 @@
 (* Independent, exact checks without cached graphs or stored matching results. *)
 $HistoryLength=0;
 root=DirectoryName[$InputFileName,2];
-Get[FileNameJoin[{root,"src","wolfram","FeAmMatch2.wl"}]];
-Begin["FeAmMatch2`Private`"];
+Get[FileNameJoin[{root,"src","wolfram","FeAmMatch.wl"}]];
+Begin["FeAmMatch`Private`"];
 requirePhysics[label_,ok_]:=(Print[label,"  ",TrueQ[ok]];If[!TrueQ[ok],Exit[1]]);
 input[n_]:=FileNameJoin[{Global`root,"example","example"<>ToString[n],"input"}];
 eft=LoadEFTModel[input[1]<>"/EFTGreen.fr"];
@@ -33,7 +33,7 @@ Module[{dir=CreateDirectory[],first,full,file,save,distinct},
 Block[{ImportScalarAmplitude,EvaluateHardAmplitude},
  Module[{dir=CreateDirectory[],probe,settings,tag,card,ordinary,linear,source},
   card=<|"n_loop"->0,"ext_mom_list"->{"p1","p2"},"source_file"->"probe","source_sha256"->"test"|>;
-  Export[dir<>"/amplitudes.json",<|"schema"->"feammatch2.feamgen.v1","amplitudes"->{card}|>,"RawJSON"];
+  Export[dir<>"/amplitudes.json",<|"schema"->"feammatch.feamgen.v1","amplitudes"->{card}|>,"RawJSON"];
   ImportScalarAmplitude[_,_]:=3+5 tag+7 tag^2;
   EvaluateHardAmplitude[expr_,___]:=<|"Expression"->expr|>;
   probe[settings_]:=IntegrateTheoryTask[uv,<|"Aliases"-><|"Parameters"->{}|>|>,<|"Directory"->dir|>,
@@ -47,7 +47,7 @@ Block[{ImportScalarAmplitude,EvaluateHardAmplitude},
    external momenta alone do not authorize compression of derivative vertices. *)
 Block[{prepareOffshellTask,runGenerationBatches},
  Module[{cards,taskCard,export},
-  prepareOffshellTask[_,card_,_,_,_,cfg_]:={card["fm2_zero_momentum_compression"],cfg["ZeroExternalForPotentialTasks"]};
+  prepareOffshellTask[_,card_,_,_,_,cfg_]:={card["fm_zero_momentum_compression"],cfg["ZeroExternalForPotentialTasks"]};
   runGenerationBatches[batch_,_,_]:=batch;
   export=<|"Aliases"-><|"Fields"->{}|>,"Directory"->ExpandFileName["models"]|>;
   cards[theory_,n_,options_:<||>]:=Module[{legs=ConstantArray[First[theory["FieldSymbols"]],2]},

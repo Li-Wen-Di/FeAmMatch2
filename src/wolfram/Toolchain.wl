@@ -9,8 +9,8 @@ findTool[names_List]:=Module[{dirs,paths},
 ];
 resolveToolchain[configuration_Association]:=Module[{config=configuration,env,commands,value,p},
  config=KeySelect[config,Function[key,config[key]=!=""]];
- env=<|"WolframExecutable"->"FEAMMATCH2_WOLFRAM","FORMExecutable"->"FEAMMATCH2_FORM","TFORMExecutable"->"FEAMMATCH2_TFORM","PythonExecutable"->"FEAMMATCH2_PYTHON",
- "JuliaExecutable"->"FEAMMATCH2_JULIA","QGRAFExecutable"->"FEAMMATCH2_QGRAF","FeynRulesDirectory"->"FEYNRULES_DIRECTORY","ABC4EFTDirectory"->"FEAMMATCH2_ABC4EFT"|>;
+ env=<|"WolframExecutable"->"FEAMMATCH_WOLFRAM","FORMExecutable"->"FEAMMATCH_FORM","TFORMExecutable"->"FEAMMATCH_TFORM","PythonExecutable"->"FEAMMATCH_PYTHON",
+ "JuliaExecutable"->"FEAMMATCH_JULIA","QGRAFExecutable"->"FEAMMATCH_QGRAF","FeynRulesDirectory"->"FEYNRULES_DIRECTORY","ABC4EFTDirectory"->"FEAMMATCH_ABC4EFT"|>;
  KeyValueMap[If[!KeyExistsQ[config,#1]&&StringQ[Environment[#2]]&&Environment[#2]=!="",AssociateTo[config,#1->Environment[#2]]]&,env];
  config=DefaultToolchain[config];
  commands=<|"WolframExecutable"->{"WolframKernel","MathKernel","math"},"FORMExecutable"->{"form"},
@@ -38,8 +38,8 @@ helperSourceFiles[]:=Sort[FileNames["*.py",FileNameJoin[{toolRoot[],"src","pytho
 validateHelperResponse[path_String,responsePath_String]:=Module[{request,response,valid,artifacts,required,sources},
  request=Quiet[Check[Import[path,"RawJSON"],$Failed]];response=Quiet[Check[Import[responsePath,"RawJSON"],$Failed]];
  If[!AssociationQ[request]||!AssociationQ[response],Return[fail["HelperResponse","Missing or malformed helper request/response."]]];
- valid=Lookup[request,"schema",""]==="feammatch2.helper-request.v1"&&StringQ[Lookup[request,"task_id",Missing[]]]&&
- Lookup[response,"schema",""]==="feammatch2.helper-response.v1"&&Lookup[response,"task_id",""]===request["task_id"]&&
+ valid=Lookup[request,"schema",""]==="feammatch.helper-request.v1"&&StringQ[Lookup[request,"task_id",Missing[]]]&&
+ Lookup[response,"schema",""]==="feammatch.helper-response.v1"&&Lookup[response,"task_id",""]===request["task_id"]&&
  Lookup[response,"action",""]===request["action"]&&Lookup[response,"request_sha256",""]===toolHash[path]&&Lookup[response,"status",""]==="ok";
  artifacts=Lookup[response,"artifacts",Missing[]];
  valid=valid&&ListQ[artifacts]&&AllTrue[artifacts,AssociationQ[#]&&StringQ[Lookup[#,"path",Missing[]]]&&
@@ -56,7 +56,7 @@ runPythonHelper[action_String,payload_Association,inputs_List,directory_String,s
  {request,path,responsePath,helper,job,response},
  If[!DirectoryQ[directory],CreateDirectory[directory,CreateIntermediateDirectories->True]];
  path=FileNameJoin[{ExpandFileName[directory],stem<>".request.json"}];responsePath=FileNameJoin[{ExpandFileName[directory],stem<>".response.json"}];
- request=Join[payload,<|"schema"->"feammatch2.helper-request.v1","task_id"->(stem<>"-"<>CreateUUID[]),"action"->action,
+ request=Join[payload,<|"schema"->"feammatch.helper-request.v1","task_id"->(stem<>"-"<>CreateUUID[]),"action"->action,
  "response_file"->responsePath,"inputs"->Map[<|"path"->ExpandFileName[#],"sha256"->toolHash[#]|>&,inputs]|>];
  Export[path,request,"RawJSON"];
  helper=FileNameJoin[{toolRoot[],"src","python","entry.py"}];
@@ -80,7 +80,7 @@ toolchainRuntimeKeys={"FeAmGenSourceDirectory","JuliaDependencySources","PythonI
 toolchainProbeFingerprint[config_]:=Module[{keys,env,project,extra,files},
  keys={"WolframExecutable","FORMExecutable","TFORMExecutable","PythonExecutable","JuliaExecutable","QGRAFExecutable",
   "FeynRulesDirectory","ABC4EFTDirectory","OPITeRDirectory","SunsetHeader"};
- env={"PATH","HOME","FEAMMATCH2_JULIA","JULIA_PROJECT","JULIA_DEPOT_PATH","JULIA_LOAD_PATH",
+ env={"PATH","HOME","FEAMMATCH_JULIA","JULIA_PROJECT","JULIA_DEPOT_PATH","JULIA_LOAD_PATH",
   "PYTHONHOME","PYTHONPATH","VIRTUAL_ENV","CONDA_PREFIX","FORMPATH"};
  project=Lookup[config,"JuliaProject",None];
  If[!StringQ[project]||!FileExistsQ[project]||!StringQ[Lookup[config,"JuliaExecutable",None]]||
@@ -145,7 +145,7 @@ CheckToolchain[configuration_Association:<||>,OptionsPattern[]]:=Module[
   config=Join[config,reused];checks=Join[checks,KeyTake[OptionValue["PreviousCheck"]["checks"],toolchainRuntimeChecks[config]]]];
  If[mode==="full"&&probe&&!AssociationQ[reused],
   commands=<|"FORMRuntime"->{"FORMExecutable",{"-v"},None},
-    "JuliaPackages"->{"JuliaExecutable",{"-e","using FeAmGen, JLD2, YAML; Base.pkgversion(FeAmGen) == v\"1.1.5\" || error(\"FeAmGen 1.1.5 is required\"); println(\"FEAMMATCH2_PACKAGES_OK\"); println(\"FM2_JULIA_VERSION=\", VERSION); println(\"FM2_FEAMGEN_VERSION=\", Base.pkgversion(FeAmGen)); println(\"FEAMMATCH2_FEAMGEN_ROOT=\", dirname(dirname(pathof(FeAmGen)))); println(\"FEAMMATCH2_JULIA_EXE=\", Base.julia_cmd().exec[1]); println(\"FEAMMATCH2_JULIA_PROJECT=\", Base.active_project()); for pkg in (JLD2, YAML); println(\"FEAMMATCH2_JULIA_DEP=\", pathof(pkg)); end"},"FEAMMATCH2_PACKAGES_OK"}|>;
+    "JuliaPackages"->{"JuliaExecutable",{"-e","using FeAmGen, JLD2, YAML; Base.pkgversion(FeAmGen) == v\"1.1.5\" || error(\"FeAmGen 1.1.5 is required\"); println(\"FEAMMATCH_PACKAGES_OK\"); println(\"FM_JULIA_VERSION=\", VERSION); println(\"FM_FEAMGEN_VERSION=\", Base.pkgversion(FeAmGen)); println(\"FEAMMATCH_FEAMGEN_ROOT=\", dirname(dirname(pathof(FeAmGen)))); println(\"FEAMMATCH_JULIA_EXE=\", Base.julia_cmd().exec[1]); println(\"FEAMMATCH_JULIA_PROJECT=\", Base.active_project()); for pkg in (JLD2, YAML); println(\"FEAMMATCH_JULIA_DEP=\", pathof(pkg)); end"},"FEAMMATCH_PACKAGES_OK"}|>;
   If[KeyExistsQ[config,"TFORMExecutable"],AssociateTo[commands,"TFORMRuntime"->{"TFORMExecutable",{"-v"},None}]];
   r=If[TrueQ[checks["QGRAFExecutable"]["passed"]],qgrafProbe[config],$Failed];
   version=If[AssociationQ[r],FirstCase[StringCases[r["StandardOutput"]<>r["StandardError"],
@@ -156,9 +156,9 @@ CheckToolchain[configuration_Association:<||>,OptionsPattern[]]:=Module[
     ok=AssociationQ[r]&&r["ExitCode"]===0&&(spec[[3]]===None||StringContainsQ[r["StandardOutput"],spec[[3]]]);
     If[name==="JuliaPackages"&&TrueQ[ok],
      output=r["StandardOutput"];
-     dependencies=StringCases[output,"FEAMMATCH2_JULIA_DEP="~~p:Except["\n"|"\r"]..:>p];
-     AssociateTo[config,<|"FeAmGenSourceDirectory"->probeLine[output,"FEAMMATCH2_FEAMGEN_ROOT="],
-       "JuliaVersion"->probeLine[output,"FM2_JULIA_VERSION="],"FeAmGenVersion"->probeLine[output,"FM2_FEAMGEN_VERSION="],
+     dependencies=StringCases[output,"FEAMMATCH_JULIA_DEP="~~p:Except["\n"|"\r"]..:>p];
+     AssociateTo[config,<|"FeAmGenSourceDirectory"->probeLine[output,"FEAMMATCH_FEAMGEN_ROOT="],
+       "JuliaVersion"->probeLine[output,"FM_JULIA_VERSION="],"FeAmGenVersion"->probeLine[output,"FM_FEAMGEN_VERSION="],
        "JuliaDependencySources"->dependencies|>]];
     AssociateTo[checks,name-><|"passed"->TrueQ[ok],"status"->If[TrueQ[ok],"passed","failed"],"message"->If[AssociationQ[r],r["StandardOutput"]<>r["StandardError"],"process failed or timed out"]|>],
     AssociateTo[checks,name-><|"passed"->False,"status"->"not_run","message"->"executable unavailable"|>]]],commands];
@@ -176,7 +176,7 @@ CheckToolchain[configuration_Association:<||>,OptionsPattern[]]:=Module[
  If[StringQ[path],AssociateTo[config,"FeynRulesVersion"->readPackageVersion[FileNameJoin[{path,"FeynRulesPackage.m"}],"FR$VersionNumber"]]];
  path=Lookup[config,"ABC4EFTDirectory",None];
  If[StringQ[path],AssociateTo[config,"ABC4EFTVersion"->readPackageVersion[FileNameJoin[{path,"Kernel","init.m"}],"$ABC4EFTVersion"]]];
- report=<|"schema"->"feammatch2.toolchain-check.v2","implementation"->"native_Wolfram","passed"->And@@Lookup[Values[checks],"passed"],
+ report=<|"schema"->"feammatch.toolchain-check.v2","implementation"->"native_Wolfram","passed"->And@@Lookup[Values[checks],"passed"],
  "mode"->mode,"runtime_probes_requested"->probe,"runtime_probes_reused"->AssociationQ[reused],
  "probe_fingerprint"->If[StringQ[fingerprint],fingerprint,Null],"config"->config,"checks"->checks|>;
  If[!TrueQ[report["passed"]],Failure["MissingDependencies",<|"MessageTemplate"->"Dependency checks failed; Report contains every completed check.","Report"->report|>],report]

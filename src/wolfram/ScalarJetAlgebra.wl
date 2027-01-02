@@ -6,10 +6,10 @@ TotalScalarDerivative[expression_,mu_Symbol,fields_List]:=Catch[Module[{jets,ato
  rules=Thread[jets->atoms];back=Thread[atoms->jets];atomic=expression/.rules;
  result=Sum[D[atomic,f]ScalarJet[f,{mu}],{f,fields}]+Sum[D[atomic,atoms[[i]]]ScalarJet[jets[[i,1]],Append[jets[[i,2]],mu]],{i,Length[jets]}];
  Expand[result/.back]
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 SubstituteScalarFields[action_,rules_List,fields_List,dimension_:Infinity]:=Catch[Module[{terms,rows,replacements,base,labels},
  terms=expandTerms[action];
- rows=scalarTermData[#,fields]&/@terms;If[AnyTrue[rows,FailureQ],Throw[SelectFirst[rows,FailureQ],"FM2TheoryStage"]];
+ rows=scalarTermData[#,fields]&/@terms;If[AnyTrue[rows,FailureQ],Throw[SelectFirst[rows,FailureQ],"FMTheoryStage"]];
  Expand[Total[Table[
   replacements=Table[base=jet[[1]]/.rules;
    (* Each original field occurrence is substituted independently. Contracted
@@ -21,7 +21,7 @@ SubstituteScalarFields[action_,rules_List,fields_List,dimension_:Infinity]:=Catc
    Fold[TotalScalarDerivative[#1,#2,fields]&,base,jet[[2]]],{jet,row["Jets"]}];
   If[IntegerQ[dimension],Fold[scalarJetDimensionTruncate[#1 #2,fields,dimension]&,row["Coefficient"],replacements],
    row["Coefficient"]Times@@replacements],{row,rows}]]]
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 (* Polynomial projection avoids Series differentiating very large local actions.
    The fallback retains the previous series semantics for rational/nonpolynomial
    scaling dependence. The auxiliary variable is evaluated at one only here. *)
@@ -42,27 +42,27 @@ scalarConversionTruncate[action_,fields_List,maxDegree_,t_,maxWeight_Integer,h_,
  Expand[Total[Function[row,t^First[First[row]] scalarLoopSeries[Last[row],h,loops]]/@rules]]
 ];
 canonicalJetSpec[jets_List]:=Catch[Module[{indices,counts,labels,canonical,candidates,best,bestMon,bestJets},
- If[jets==={},Throw[<|"Jets"->{},"Monomial"->1,"Fields"->{},"DerivativeOrder"->0,"FieldDegree"->0,"OperatorDimension"->0|>,"FM2TheoryStage"]];
+ If[jets==={},Throw[<|"Jets"->{},"Monomial"->1,"Fields"->{},"DerivativeOrder"->0,"FieldDegree"->0,"OperatorDimension"->0|>,"FMTheoryStage"]];
  indices=Flatten[jets[[All,2]]];
  counts=Counts[indices];
- If[!AllTrue[Values[counts],#===2&],Throw[fail["ScalarContractions","Every Lorentz label in a scalar monomial must occur exactly twice."],"FM2TheoryStage"]];
+ If[!AllTrue[Values[counts],#===2&],Throw[fail["ScalarContractions","Every Lorentz label in a scalar monomial must occur exactly twice."],"FMTheoryStage"]];
  labels=DeleteDuplicates[indices];
- canonical=Table[Symbol["FeAmMatch2`Lorentz`mu"<>ToString[i]],{i,Length[labels]}];
+ canonical=Table[Symbol["FeAmMatch`Lorentz`mu"<>ToString[i]],{i,Length[labels]}];
  candidates=Table[With[{mapped={#[[1]],Sort[#[[2]]]}&/@(jets/.Thread[labels->perm])},
   {Times@@(If[#[[2]]==={},#[[1]],ScalarJet[#[[1]],#[[2]]]]&/@mapped),Sort[mapped]}],{perm,Permutations[canonical]}];
  best=First[SortBy[candidates,First]];
  {bestMon,bestJets}=best;
  <|"Jets"->bestJets,"Monomial"->bestMon,"Fields"->bestJets[[All,1]],"DerivativeOrder"->Length[indices],
    "FieldDegree"->Length[bestJets],"OperatorDimension"->Length[bestJets]+Length[indices]|>
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 
 scalarGroupedCanonicalTerms[action_,fields_List]:=Catch[Module[{atoms,rules,grouped=<||>,specs=<||>,exps,coeff,jets,spec,mon,fallback,res={}},
- If[TrueQ[action===0],Throw[{},"FM2TheoryStage"]];
+ If[TrueQ[action===0],Throw[{},"FMTheoryStage"]];
  atoms=DeleteDuplicates[Join[fields,Cases[action,_ScalarJet,{0,Infinity}]]];
  If[!PolynomialQ[action,atoms],
   fallback=ExtractScalarTerms[<|"FieldSymbols"->fields,"Lagrangian"->action|>];
-  If[FailureQ[fallback],Throw[fallback,"FM2TheoryStage"]];
-  Do[spec=canonicalJetSpec[row["Jets"]];If[FailureQ[spec],Throw[spec,"FM2TheoryStage"]];
+  If[FailureQ[fallback],Throw[fallback,"FMTheoryStage"]];
+  Do[spec=canonicalJetSpec[row["Jets"]];If[FailureQ[spec],Throw[spec,"FMTheoryStage"]];
    mon=spec["Monomial"];specs[mon]=spec;
    grouped[mon]=Lookup[grouped,Key[mon],0]+row["Coefficient"],{row,fallback}],
   rules=CoefficientRules[action,atoms];
@@ -70,7 +70,7 @@ scalarGroupedCanonicalTerms[action_,fields_List]:=Catch[Module[{atoms,rules,grou
    {exps,coeff}={First[r],Last[r]};
    If[TrueQ[coeff===0],Continue[]];
    jets=Flatten[MapThread[If[#2===0,{},ConstantArray[If[Head[#1]===ScalarJet,{#1[[1]],Sort[#1[[2]]]},{#1,{}}],#2]]&,{atoms,exps}],1];
-   spec=canonicalJetSpec[jets];If[FailureQ[spec],Throw[spec,"FM2TheoryStage"]];
+   spec=canonicalJetSpec[jets];If[FailureQ[spec],Throw[spec,"FMTheoryStage"]];
    mon=spec["Monomial"];specs[mon]=spec;
    grouped[mon]=Lookup[grouped,Key[mon],0]+coeff,
    {r,rules}]];
@@ -79,29 +79,29 @@ scalarGroupedCanonicalTerms[action_,fields_List]:=Catch[Module[{atoms,rules,grou
    If[!TrueQ[c===0],AppendTo[res,Join[specs[m],<|"Coefficient"->c|>]]]],
   {m,Keys[grouped]}];
  res
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 
 scalarCanonicalizeByWeight[action_,fields_List,t_]:=Catch[Module[{expr,rulesT,out=0,k,grouped},
- If[TrueQ[action===0],Throw[0,"FM2TheoryStage"]];
+ If[TrueQ[action===0],Throw[0,"FMTheoryStage"]];
  expr=If[PolynomialQ[action,{t}],action,Expand[action]];
  rulesT=CoefficientRules[expr,{t}];
  Do[
   k=First[First[r]];
-  grouped=scalarGroupedCanonicalTerms[Last[r],fields];If[FailureQ[grouped],Throw[grouped,"FM2TheoryStage"]];
+  grouped=scalarGroupedCanonicalTerms[Last[r],fields];If[FailureQ[grouped],Throw[grouped,"FMTheoryStage"]];
   out+=t^k Total[(#["Coefficient"] #["Monomial"])&/@grouped],
   {r,rulesT}];
  out
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 
 substituteConversionAction[action_,rules_List,fields_List,maxDegree_,t_,maxWeight_Integer,h_,loops_Integer]:=Catch[Module[
  {cut,rulesT,out=0,k,grouped,m,coeff,replacements,base,labels,truncate},
  truncate[x_]:=scalarConversionTruncate[x,fields,maxDegree,t,maxWeight,h,loops];
  cut=truncate[action];
- If[TrueQ[cut===0],Throw[0,"FM2TheoryStage"]];
+ If[TrueQ[cut===0],Throw[0,"FMTheoryStage"]];
  rulesT=Select[CoefficientRules[If[PolynomialQ[cut,{t}],cut,Expand[cut]],{t}],First[First[#]]<=maxWeight&];
  Do[
   k=First[First[r]];
-  grouped=scalarGroupedCanonicalTerms[Last[r],fields];If[FailureQ[grouped],Throw[grouped,"FM2TheoryStage"]];
+  grouped=scalarGroupedCanonicalTerms[Last[r],fields];If[FailureQ[grouped],Throw[grouped,"FMTheoryStage"]];
   Do[
    m=row["FieldDegree"];coeff=scalarLoopSeries[row["Coefficient"],h,loops];
    If[TrueQ[coeff===0]||(IntegerQ[maxDegree]&&m>maxDegree),Continue[]];
@@ -116,11 +116,11 @@ substituteConversionAction[action_,rules_List,fields_List,maxDegree_,t_,maxWeigh
    {row,grouped}],
   {r,rulesT}];
  scalarCanonicalizeByWeight[out,fields,t]
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 
 substituteWeightedShift[action_,shiftsByField_Association,fields_List,maxDegree_,t_,w_Integer,maxWeight_Integer,h_,loops_Integer,w0LinearVar_:Automatic]:=Catch[Module[
  {expr,rulesT,outByWeight=<||>,k,exprK,rMax,grouped,m,coeff0,hMin,uList,vList,acc,newAcc,degCap,part,rawShift,base,labels,hCap,out=0},
- If[TrueQ[action===0],Throw[0,"FM2TheoryStage"]];
+ If[TrueQ[action===0],Throw[0,"FMTheoryStage"]];
  expr=If[PolynomialQ[action,{t}],action,Expand[action]];
  rulesT=Select[CoefficientRules[expr,{t}],First[First[#]]<=maxWeight&];
  Do[
@@ -132,7 +132,7 @@ substituteWeightedShift[action_,shiftsByField_Association,fields_List,maxDegree_
    outByWeight[w]=Lookup[outByWeight,w,0]+scalarFieldDegreeTruncate[scalarLoopSeries[w0LinearVar,h,loops],fields,maxDegree];
    Continue[]];
   rMax=Quotient[maxWeight-k,w];
-  grouped=scalarGroupedCanonicalTerms[exprK,fields];If[FailureQ[grouped],Throw[grouped,"FM2TheoryStage"]];
+  grouped=scalarGroupedCanonicalTerms[exprK,fields];If[FailureQ[grouped],Throw[grouped,"FMTheoryStage"]];
   Do[
    m=row["FieldDegree"];
    If[IntegerQ[maxDegree]&&m>maxDegree,Continue[]];
@@ -171,16 +171,16 @@ substituteWeightedShift[action_,shiftsByField_Association,fields_List,maxDegree_
   {r,rulesT}];
  Do[
   With[{g=scalarGroupedCanonicalTerms[outByWeight[kw],fields]},
-   If[FailureQ[g],Throw[g,"FM2TheoryStage"]];
+   If[FailureQ[g],Throw[g,"FMTheoryStage"]];
    out+=t^kw Total[(#["Coefficient"] #["Monomial"])&/@g]],
   {kw,Sort[Keys[outByWeight]]}];
  out
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 
 scalarActionTheory[theory_,action_]:=Catch[Module[{new=Join[theory,<|"Lagrangian"->Expand[action]|>],terms},
- terms=ExtractScalarTerms[new];If[FailureQ[terms],Throw[terms,"FM2TheoryStage"]];
+ terms=ExtractScalarTerms[new];If[FailureQ[terms],Throw[terms,"FMTheoryStage"]];
  new=Join[new,<|"Lagrangian"->scalarCanonicalAction[terms]|>];terms=ExtractScalarTerms[new];Join[new,<|"Terms"->terms|>]
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 scalarCanonicalAction[terms_List]:=Module[{grouped=GroupBy[terms,#["Jets"]&],spec},
  Expand[Total[KeyValueMap[Function[{jets,rows},
   spec=canonicalJetSpec[jets];
@@ -192,13 +192,13 @@ scalarLoopSeries[x_,h_,n_]:=If[TrueQ[x===0],0,
   Expand[Normal[Series[x,{h,0,n}]]]]];
 scalarWeightAction[theory_,t_]:=Total[(#["Coefficient"] t^Max[0,#["OperatorDimension"]-4] Times@@(ScalarJet[#[[1]],#[[2]]]&/@#["Jets"]))&/@theory["Terms"]]/.ScalarJet[f_,{}]:>f;
 scalarLocalRows[theory_,action_]:=Catch[Module[{grouped,byChannel,rows={},momenta,geom,spVars,rules,accum,mon},
- grouped=scalarGroupedCanonicalTerms[action,theory["FieldSymbols"]];If[FailureQ[grouped],Throw[grouped,"FM2TheoryStage"]];
+ grouped=scalarGroupedCanonicalTerms[action,theory["FieldSymbols"]];If[FailureQ[grouped],Throw[grouped,"FMTheoryStage"]];
  byChannel=GroupBy[Select[grouped,#["FieldDegree"]>0&],Sort[#["Fields"]]&];
  Do[
   momenta=independentExternalMomenta[Length[channel]];
   accum=<||>;
   Do[
-   geom=canonicalLocalMomentum[row,channel,momenta];If[FailureQ[geom],Throw[geom,"FM2TheoryStage"]];
+   geom=canonicalLocalMomentum[row,channel,momenta];If[FailureQ[geom],Throw[geom,"FMTheoryStage"]];
    If[TrueQ[geom===0],Continue[]];
    spVars=DeleteDuplicates[Cases[geom,_SP,{0,Infinity}]];
    rules=If[spVars==={},{{}->geom},CoefficientRules[geom,spVars]];
@@ -210,7 +210,7 @@ scalarLocalRows[theory_,action_]:=Catch[Module[{grouped,byChannel,rows={},moment
   rows=Join[rows,DeleteCases[Expand/@Values[accum],0]],
   {channel,Keys[byChannel]}];
  rows
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 
 (* Classical heavy EOM, simultaneous iteration in field/derivative weight.
    Only the UV canonical free kernel is assumed; no phi4/phi6 channel is built in. *)
@@ -218,28 +218,28 @@ classicalHeavyAction[uv_Association,maxdim_Integer]:=Catch[Module[{fields,heavy,
  fields=uv["FieldSymbols"];
  heavy=Lookup[Select[uv["Fields"],#["Role"]==="heavy"&],"Symbol"];light=Complement[fields,heavy];
  masses=Association[Table[f["Symbol"]->f["Mass"],{f,uv["Fields"]}]];
- interaction=scalarActionTheory[uv,uv["Lagrangian"]-freeScalarAction[uv]];If[FailureQ[interaction],Throw[interaction,"FM2TheoryStage"]];
- If[AnyTrue[interaction["Terms"],#["DerivativeOrder"]>0&],Throw[fail["TreeUVCapability","This classical EOM backend requires canonical scalar kinetic terms and a polynomial nonderivative UV interaction."],"FM2TheoryStage"]];
+ interaction=scalarActionTheory[uv,uv["Lagrangian"]-freeScalarAction[uv]];If[FailureQ[interaction],Throw[interaction,"FMTheoryStage"]];
+ If[AnyTrue[interaction["Terms"],#["DerivativeOrder"]>0&],Throw[fail["TreeUVCapability","This classical EOM backend requires canonical scalar kinetic terms and a polynomial nonderivative UV interaction."],"FMTheoryStage"]];
  potential=-interaction["Lagrangian"];
- If[AnyTrue[heavy,TrueQ[masses[#]===0]&]||AnyTrue[interaction["Terms"],#["FieldDegree"]<3&&#["Coefficient"]=!=0&],Throw[fail["TreeVacuumCapability","Expand about a stationary tree vacuum with diagonal declared masses before using this backend."],"FM2TheoryStage"]];
+ If[AnyTrue[heavy,TrueQ[masses[#]===0]&]||AnyTrue[interaction["Terms"],#["FieldDegree"]<3&&#["Coefficient"]=!=0&],Throw[fail["TreeVacuumCapability","Expand about a stationary tree vacuum with diagonal declared masses before using this backend."],"FMTheoryStage"]];
  mu=Unique["eomLorentz"];
  truncate[x_]:=scalarJetDimensionTruncate[x,light,maxdim];
  solutions=Thread[heavy->0];
  Do[mu=Unique["eomLorentz"];next=Table[With[{f=f},f->scalarActionTheory[<|"FieldSymbols"->light|>,truncate[-(SubstituteScalarFields[D[potential,f],solutions,fields,maxdim]+TotalScalarDerivative[TotalScalarDerivative[f/.solutions,mu,light],mu,light])/masses[f]^2]]["Lagrangian"]],{f,heavy}];
   If[next===solutions,Break[]];solutions=next,{maxdim+1}];
  action=truncate[SubstituteScalarFields[uv["Lagrangian"],solutions,fields,maxdim]];
- action=scalarActionTheory[<|"FieldSymbols"->light|>,action];If[FailureQ[action],Throw[action,"FM2TheoryStage"]];
+ action=scalarActionTheory[<|"FieldSymbols"->light|>,action];If[FailureQ[action],Throw[action,"FMTheoryStage"]];
  <|"HeavySolution"->solutions,"Lagrangian"->action["Lagrangian"],"Dimension"->maxdim|>
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 MatchTheoryTree[task_Association]:=matchTreeWithResponse[task,BuildOperatorResponses[task["EFT"]]];
 matchTreeWithResponse[task_,response_]:=Catch[Module[{eft=task["EFT"],eliminated,action,rhs,solve,eftAction,residual},
- If[FailureQ[response],Throw[response,"FM2TheoryStage"]];
- eliminated=classicalHeavyAction[task["UV"],task["Request"]["MaxDimension"]];If[FailureQ[eliminated],Throw[eliminated,"FM2TheoryStage"]];
+ If[FailureQ[response],Throw[response,"FMTheoryStage"]];
+ eliminated=classicalHeavyAction[task["UV"],task["Request"]["MaxDimension"]];If[FailureQ[eliminated],Throw[eliminated,"FMTheoryStage"]];
  action=eliminated["Lagrangian"]/.(Reverse/@task["LightFieldMap"]);
  rhs=actionResponseValues[eft,action,response["Rows"]];
- If[FailureQ[rhs],Throw[rhs,"FM2TheoryStage"]];
- solve=SolveExactSystem[response["Matrix"],Expand[rhs-response["Known"]],response["Coefficients"]];If[FailureQ[solve],Throw[solve,"FM2TheoryStage"]];
- eftAction=eft["Lagrangian"]/.solve["Rules"];residual=scalarLocalRows[eft,Expand[action-eftAction]];If[FailureQ[residual],Throw[residual,"FM2TheoryStage"]];
- If[residual=!={},Throw[Failure["GreenCoverage",<|"MessageTemplate"->"The user Green action does not cover the tree hard action.","Residuals"->residual|>],"FM2TheoryStage"]];
+ If[FailureQ[rhs],Throw[rhs,"FMTheoryStage"]];
+ solve=SolveExactSystem[response["Matrix"],Expand[rhs-response["Known"]],response["Coefficients"]];If[FailureQ[solve],Throw[solve,"FMTheoryStage"]];
+ eftAction=eft["Lagrangian"]/.solve["Rules"];residual=scalarLocalRows[eft,Expand[action-eftAction]];If[FailureQ[residual],Throw[residual,"FMTheoryStage"]];
+ If[residual=!={},Throw[Failure["GreenCoverage",<|"MessageTemplate"->"The user Green action does not cover the tree hard action.","Residuals"->residual|>],"FMTheoryStage"]];
  <|"Stage"->"tree_green_complete","Rules"->solve["Rules"],"Lagrangian"->eftAction,"HeavySolution"->eliminated["HeavySolution"],"RawEffectiveAction"->action,"Residuals"->residual,"ResponseSolve"->solve|>
-],"FM2TheoryStage"];
+],"FMTheoryStage"];

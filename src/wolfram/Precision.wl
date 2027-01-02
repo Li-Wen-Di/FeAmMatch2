@@ -41,6 +41,6 @@ laurentPlanData[expression_,definitions_Association,e_Symbol,target_Integer]:=Ca
   If[!MissingQ[required]&&available<required,AppendTo[issues,<|"Integral"->ToString[integrals[[i]],InputForm],"RequiredOrder"->required,"AvailableOrder"->available|>]],
   {i,Length[integrals]}];
  <|"Rows"->terms,"MinimumOverall"->minimumOverall,
-   "Budget"-><|"Schema"->"feammatch2.laurent-budget.v1","Status"->If[issues==={},"precision_sufficient","precision_insufficient"],
+   "Budget"-><|"Schema"->"feammatch.laurent-budget.v1","Status"->If[issues==={},"precision_sufficient","precision_insufficient"],
    "Requests"->requests,"Derivation"->evidence,"Gaps"->issues|>|>
 ],"LaurentPrecisionStage"];

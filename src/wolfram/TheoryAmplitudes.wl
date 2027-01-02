@@ -9,15 +9,15 @@ IntegrateTheoryTask[theory_Association,export_Association,generation_Association
  {path,document,records,loops=task["loops"],n=task["legs"],momenta,independent,aliasBack,external,rules,integrand=0,expr,result,laurent,heavy,light,masses,phase,order,eps,scale,sources={},weight,weights,
   poleMode=TrueQ[Lookup[config,"ExtractUVPoles",False]],region,cap},
  order=Lookup[task,"taylor_order",task["momentum_order"]];cap=Lookup[task,"momentum_cap",order];
- path=FileNameJoin[{generation["Directory"],"amplitudes.json"}];If[!FileExistsQ[path],Throw[fail["TheoryAmplitudeFile","Generated amplitude file is absent."],"FM2TheoryStage"]];
- document=Import[path,"RawJSON"];If[Lookup[document,"schema",""]=!="feammatch2.feamgen.v1",Throw[fail["TheoryAmplitudeSchema","Unexpected amplitude interchange schema."],"FM2TheoryStage"]];
+ path=FileNameJoin[{generation["Directory"],"amplitudes.json"}];If[!FileExistsQ[path],Throw[fail["TheoryAmplitudeFile","Generated amplitude file is absent."],"FMTheoryStage"]];
+ document=Import[path,"RawJSON"];If[Lookup[document,"schema",""]=!="feammatch.feamgen.v1",Throw[fail["TheoryAmplitudeSchema","Unexpected amplitude interchange schema."],"FMTheoryStage"]];
  records=Lookup[document,"amplitudes",{}];momenta=independentExternalMomenta[Lookup[task,"PhysicalExternalCount",n]];independent=Most[momenta];
  aliasBack=Reverse/@export["Aliases"]["Parameters"];
  integrand=Block[{$scalarParseCache=<||>},Total[Table[
-  If[record["n_loop"]=!=loops||Length[record["ext_mom_list"]]=!=n,Throw[fail["TheoryAmplitudeProcess","Amplitude process metadata disagree with the frozen task."],"FM2TheoryStage"]];
+  If[record["n_loop"]=!=loops||Length[record["ext_mom_list"]]=!=n,Throw[fail["TheoryAmplitudeProcess","Amplitude process metadata disagree with the frozen task."],"FMTheoryStage"]];
   external=ParseScalarExpression/@record["ext_mom_list"];
   rules=Thread[external->If[cap===0,ConstantArray[0,n],Join[Take[momenta,1],-Rest[momenta],ConstantArray[0,n-Length[momenta]]]]];
-  expr=ImportScalarAmplitude[record,rules];If[FailureQ[expr],Throw[expr,"FM2TheoryStage"]];
+  expr=ImportScalarAmplitude[record,rules];If[FailureQ[expr],Throw[expr,"FMTheoryStage"]];
   expr=expr/.aliasBack;
   If[Head[Lookup[config,"InsertionSymbol",None]]===Symbol&&Lookup[config,"InsertionSymbol",None]=!=None,
    expr=Coefficient[Expand[expr],config["InsertionSymbol"],Lookup[config,"InsertionOrder",1]]];
@@ -34,18 +34,18 @@ IntegrateTheoryTask[theory_Association,export_Association,generation_Association
  region=If[poleMode,"MassiveTaylorUVPole","AllHard"];
  If[poleMode,
   If[loops=!=1||MemberQ[Join[heavy,light],0],
-   Throw[fail["UVPoleReferenceMasses","One-loop UV pole extraction requires nonzero reference masses for physical fields."],"FM2TheoryStage"]];
+   Throw[fail["UVPoleReferenceMasses","One-loop UV pole extraction requires nonzero reference masses for physical fields."],"FMTheoryStage"]];
   heavy=DeleteDuplicates[Join[heavy,light]];light={}];
- If[integrand===0,Throw[<|"Stage"->"bare_hard_integrated","LaurentExpression"->0,"Expression"->0,"Integrand"->0,"Sources"->sources,"ExternalMomenta"->momenta,"Region"->region|>,"FM2TheoryStage"]];
+ If[integrand===0,Throw[<|"Stage"->"bare_hard_integrated","LaurentExpression"->0,"Expression"->0,"Integrand"->0,"Sources"->sources,"ExternalMomenta"->momenta,"Region"->region|>,"FMTheoryStage"]];
  result=EvaluateHardAmplitude[integrand,Take[modelSymbol/@{"q1","q2"},loops],independent,heavy,DeleteCases[light,0],order,
-   Join[config,<|"MomentumCap"->cap|>]];If[FailureQ[result],Throw[result,"FM2TheoryStage"]];
+   Join[config,<|"MomentumCap"->cap|>]];If[FailureQ[result],Throw[result,"FMTheoryStage"]];
  phase=I^(loops-1);eps=Lookup[config,"EpsilonSymbol",modelSymbol["eps"]];scale=Lookup[config,"Scale",modelSymbol["mu"]];
  laurent=timedStage["LaurentExpansion",If[loops===0,<|"Expression"->phase result["Expression"]|>,LaurentVacuum[phase result["Expression"],eps,scale,
    Lookup[config,"EpsilonOrder",Lookup[task,"epsilon_order",If[loops===1,1,0]]],config]]];
- If[FailureQ[laurent],Throw[laurent,"FM2TheoryStage"]];
+ If[FailureQ[laurent],Throw[laurent,"FMTheoryStage"]];
  <|"Stage"->"bare_hard_integrated","Expression"->phase result["Expression"],"LaurentExpression"->laurent["Expression"],"Integrand"->integrand,
   "Sources"->sources,"ExternalMomenta"->momenta,"Reduction"->result,"Laurent"->laurent,"Region"->region|>
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 
 ClearAll[theoryChannelKey];
 theoryChannelKey[channel_List]:=theoryIdentity[Sort[channel]];
@@ -53,17 +53,17 @@ theoryChannelKey[channel_List]:=theoryIdentity[Sort[channel]];
 ComputeTheoryAmplitudes[task_Association,loop_Integer,directory_String,configuration_Association]:=Catch[Module[
  {theory,plan,processes,out=ExpandFileName[directory],config=configuration,export,marker=Lookup[configuration,"InsertionSymbol",None],data,orders,results=<||>,records={},p,generated,r,total,key,sourceConfig,channelPlans,batches,batchIndex=0,
   poleMode=TrueQ[Lookup[configuration,"ExtractUVPoles",False]],record},
- If[!MemberQ[{0,1,2},loop],Throw[fail["AmplitudeLoopOrder","Diagram amplitudes support zero to two loops."],"FM2TheoryStage"]];
+ If[!MemberQ[{0,1,2},loop],Throw[fail["AmplitudeLoopOrder","Diagram amplitudes support zero to two loops."],"FMTheoryStage"]];
  theory=Lookup[config,"GenerationTheory",task["UV"]];
  processes=Lookup[config,"Processes",Automatic];
- If[processes===Automatic,plan=PlanMatching[task];If[FailureQ[plan],Throw[plan,"FM2TheoryStage"]];
+ If[processes===Automatic,plan=PlanMatching[task];If[FailureQ[plan],Throw[plan,"FMTheoryStage"]];
   processes=Select[plan["tasks"],#["loops"]===loop&]];
  If[!DirectoryQ[out],CreateDirectory[out,CreateIntermediateDirectories->True]];
- export=Lookup[config,"TheoryExport",Automatic];If[export===Automatic,export=ExportTheoryUFO[theory,FileNameJoin[{out,"models"}],config]];If[FailureQ[export],Throw[export,"FM2TheoryStage"]];
+ export=Lookup[config,"TheoryExport",Automatic];If[export===Automatic,export=ExportTheoryUFO[theory,FileNameJoin[{out,"models"}],config]];If[FailureQ[export],Throw[export,"FMTheoryStage"]];
  config=Join[config,<|"WorkingDirectory"->FileNameJoin[{out,"form-jobs"}],"RetainAssetCopies"->False|>];
  If[marker=!=None,
   data=insertionVertexData[theory,marker,Lookup[config,"CoefficientRules",{}]];
-  If[FailureQ[data],Throw[data,"FM2TheoryStage"]]];
+  If[FailureQ[data],Throw[data,"FMTheoryStage"]]];
  channelPlans=Table[
   p=Join[process,<|"TheoryFields"->Lookup[process,"TheoryFields",process["UVFields"]]|>];
   orders=Which[
@@ -71,11 +71,11 @@ ComputeTheoryAmplitudes[task_Association,loop_Integer,directory_String,configura
    marker=!=None,
     singleInsertionOrders[data["Base"],data["Ordinary"],theory["FieldSymbols"],p["TheoryFields"],loop],
    True,p["generator_vertex_orders"]];
-  If[FailureQ[orders],Throw[orders,"FM2TheoryStage"]];
+  If[FailureQ[orders],Throw[orders,"FMTheoryStage"]];
   {p,orders},{process,processes}];
  batches=integratedTheoryBatch[theory,export,Flatten[Table[
    ({plan[[1]],#}& /@ plan[[2]]),{plan,channelPlans}],1],out,config,"independent-hard"];
- If[FailureQ[batches],Throw[batches,"FM2TheoryStage"]];
+ If[FailureQ[batches],Throw[batches,"FMTheoryStage"]];
  Do[
   {p,orders}=channelPlan;total=0;
   Do[generated=batches[[++batchIndex]];
@@ -86,35 +86,35 @@ ComputeTheoryAmplitudes[task_Association,loop_Integer,directory_String,configura
   If[marker=!=None,
    sourceConfig=Join[config,<|"HardLightWeights"->Join[Association[Table[f["Mass"]->1,{f,Select[task["UV"]["Fields"],#["Role"]==="light"&]}]],Lookup[task["Request"],"ParameterWeights",<||>]],
      "HardWeightBudget"->task["Request"]["MaxDimension"]-p["legs"]+Lookup[config,"AuxiliaryLightWeight",0]|>];
-   r=integrateHeavySourceInsertions[theory,export,data,p,out,sourceConfig];If[FailureQ[r],Throw[r,"FM2TheoryStage"]];
+   r=integrateHeavySourceInsertions[theory,export,data,p,out,sourceConfig];If[FailureQ[r],Throw[r,"FMTheoryStage"]];
    total+=r["Expression"];records=Join[records,r["Records"]];
-   r=integrateQuadraticInsertions[theory,export,data,p,out,config];If[FailureQ[r],Throw[r,"FM2TheoryStage"]];
+   r=integrateQuadraticInsertions[theory,export,data,p,out,config];If[FailureQ[r],Throw[r,"FMTheoryStage"]];
    total+=r["Expression"];records=Join[records,r["Records"]]];
   key=theoryChannelKey[p["EFTFields"]];AssociateTo[results,key-><|"ExternalFields"->p["EFTFields"],"Expression"->Expand[total],"Momenta"->independentExternalMomenta[p["legs"]],"Process"->p|>],{channelPlan,channelPlans}];
  <|"Stage"->"bare_amplitudes_complete","Channels"->results,"Records"->records,"Export"->export,
   "Region"->If[poleMode,"MassiveTaylorUVPole","AllHard"]|>
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 
 diagramTreeMatching[task_,out_,cfg_,existing_:Automatic]:=Catch[Module[
  {eft=task["EFT"],uv=task["UV"],interaction,plan=existing,processes,raw,free,channels,project},
  interaction=scalarActionTheory[uv,uv["Lagrangian"]-freeScalarAction[uv]];
- If[FailureQ[interaction],Throw[interaction,"FM2TheoryStage"]];
+ If[FailureQ[interaction],Throw[interaction,"FMTheoryStage"]];
  If[AnyTrue[Select[interaction["Terms"],#["Coefficient"]=!=0&&#["FieldDegree"]>0&],
     #["DerivativeOrder"]>0||!MemberQ[{3,4},#["FieldDegree"]]&],
-  Throw[fail["TreeUVCapability","UV diagram matching requires a canonical diagonal free kernel, a stationary tree vacuum and a renormalizable scalar potential."],"FM2TheoryStage"]];
- If[plan===Automatic,plan=PlanMatching[task]];If[FailureQ[plan],Throw[plan,"FM2TheoryStage"]];
+  Throw[fail["TreeUVCapability","UV diagram matching requires a canonical diagonal free kernel, a stationary tree vacuum and a renormalizable scalar potential."],"FMTheoryStage"]];
+ If[plan===Automatic,plan=PlanMatching[task]];If[FailureQ[plan],Throw[plan,"FMTheoryStage"]];
  processes=Select[plan["tasks"],#["loops"]===0&];
  raw=ComputeTheoryAmplitudes[task,0,out,Join[cfg,<|"Processes"->processes|>]];
- If[FailureQ[raw],Throw[raw,"FM2TheoryStage"]];
+ If[FailureQ[raw],Throw[raw,"FMTheoryStage"]];
  free=actionTheoryChannels[eft,
    freeScalarAction[Join[uv,<|"Fields"->Select[uv["Fields"],#["Role"]==="light"&]|>]]/.(Reverse/@task["LightFieldMap"]),
    raw["Channels"]];
- If[FailureQ[free],Throw[free,"FM2TheoryStage"]];
+ If[FailureQ[free],Throw[free,"FMTheoryStage"]];
  channels=Association[KeyValueMap[#1->Join[#2,<|"Expression"->Expand[#2["Expression"]+free[#1]["Expression"]]|>]&,raw["Channels"]]];
- project=projectTreeAmplitudes[eft,channels,plan["Response"]];If[FailureQ[project],Throw[project,"FM2TheoryStage"]];
+ project=projectTreeAmplitudes[eft,channels,plan["Response"]];If[FailureQ[project],Throw[project,"FMTheoryStage"]];
  writeResultArtifact[out,"uv-1lpi-tree-amplitudes",raw];
  Join[project,<|"Stage"->"tree_green_complete","GraphRecords"->raw["Records"]|>]
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 
 diagramUVTreeCounterterm[task_,prepared_,processes_,out_,cfg_]:=Catch[Module[
  {treeProcesses,raw,extra=Lookup[cfg,"AuxiliaryLightWeight",0]},
@@ -125,9 +125,9 @@ diagramUVTreeCounterterm[task_,prepared_,processes_,out_,cfg_]:=Catch[Module[
  raw=ComputeTheoryAmplitudes[task,0,out,Join[cfg,<|"Processes"->treeProcesses,
   "GenerationTheory"->prepared["Theory"],"InsertionSymbol"->prepared["Marker"],
   "CoefficientRules"->prepared["CoefficientRules"]|>]];
- If[FailureQ[raw],Throw[raw,"FM2TheoryStage"]];
+ If[FailureQ[raw],Throw[raw,"FMTheoryStage"]];
  writeResultArtifact[out,"uv-1lpi-tree-counterterm",raw];raw
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 
 (* Only the tree amplitude contains the fixed part of an affine Green action.
    Loop corrections and counterterms are tangent vectors in coefficient space. *)
@@ -139,20 +139,20 @@ ProjectTheoryAmplitudes[eft_Association,channels_Association,knownAction_:0]:=
  projectWithResponse[eft,channels,knownAction,BuildOperatorResponses[eft]];
 projectWithResponse[eft_,channels_,knownAction_,response_,tree_:False]:=Catch[Module[
  {rhs,rows,offset,polynomial,key,solution,local,residuals=<||>,vertex,momenta},
- If[FailureQ[response],Throw[response,"FM2TheoryStage"]];
- If[response["EFTIdentity"]=!=eft["Identity"],Throw[fail["ResponseTheory","Operator response belongs to a different EFT."],"FM2TheoryStage"]];
+ If[FailureQ[response],Throw[response,"FMTheoryStage"]];
+ If[response["EFTIdentity"]=!=eft["Identity"],Throw[fail["ResponseTheory","Operator response belongs to a different EFT."],"FMTheoryStage"]];
  rows=response["Rows"];
- If[AnyTrue[response["Channels"],!KeyExistsQ[channels,theoryChannelKey[#]]&],Throw[fail["AmplitudeCoverage","A requested external channel has no explicit amplitude result."],"FM2TheoryStage"]];
+ If[AnyTrue[response["Channels"],!KeyExistsQ[channels,theoryChannelKey[#]]&],Throw[fail["AmplitudeCoverage","A requested external channel has no explicit amplitude result."],"FMTheoryStage"]];
  rhs=Table[responseCoefficient[Expand[channels[theoryChannelKey[row["ExternalFields"]]]["Expression"]],row],{row,rows}];
  (* Only the affine tree action uses the fixed part of the operator response. *)
  If[tree,rhs-=response["Known"],
   If[knownAction=!=0,offset=actionResponseValues[eft,knownAction,rows];
-   If[FailureQ[offset],Throw[offset,"FM2TheoryStage"]];rhs-=offset]];
- solution=SolveExactSystem[response["Matrix"],rhs,response["Coefficients"]];If[FailureQ[solution],Throw[solution,"FM2TheoryStage"]];
+   If[FailureQ[offset],Throw[offset,"FMTheoryStage"]];rhs-=offset]];
+ solution=SolveExactSystem[response["Matrix"],rhs,response["Coefficients"]];If[FailureQ[solution],Throw[solution,"FMTheoryStage"]];
  local=knownAction+Total[(# D[eft["Lagrangian"],#])&/@eft["WilsonCoefficients"]]/.solution["Rules"];
- local=scalarActionTheory[eft,local];If[FailureQ[local],Throw[local,"FM2TheoryStage"]];
+ local=scalarActionTheory[eft,local];If[FailureQ[local],Throw[local,"FMTheoryStage"]];
  Do[momenta=channels[key]["Momenta"];vertex=canonicalMomentumPolynomial[ScalarLocalVertex[local,channels[key]["ExternalFields"],momenta],momenta];
   polynomial=Factor[Expand[channels[key]["Expression"]-vertex]];AssociateTo[residuals,key->polynomial],{key,Keys[channels]}];
- If[AnyTrue[Values[residuals],#=!=0&],Throw[Failure["LocalProjectionResidual",<|"MessageTemplate"->"The supplied Green action does not cover all calculated local momentum structures.","Residuals"->residuals|>],"FM2TheoryStage"]];
+ If[AnyTrue[Values[residuals],#=!=0&],Throw[Failure["LocalProjectionResidual",<|"MessageTemplate"->"The supplied Green action does not cover all calculated local momentum structures.","Residuals"->residuals|>],"FMTheoryStage"]];
  Join[solution,<|"Lagrangian"->local["Lagrangian"],"ChannelResiduals"->residuals|>]
-],"FM2TheoryStage"];
+],"FMTheoryStage"];

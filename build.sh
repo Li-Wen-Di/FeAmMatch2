@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
-python="${FEAMMATCH2_PYTHON:-python3}"
-FM2_RESOLVED_TOOLCHAIN="$(bash "$root/check-env.sh" --json)"
-export FM2_RESOLVED_TOOLCHAIN
+python="${FEAMMATCH_PYTHON:-python3}"
+FM_RESOLVED_TOOLCHAIN="$(bash "$root/check-env.sh" --json)"
+export FM_RESOLVED_TOOLCHAIN
 cli="$root/src/python/toolchain_cli.py"
 "$python" "$cli" prepare
 "$python" "$cli" julia -e '

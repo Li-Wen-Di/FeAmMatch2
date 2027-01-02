@@ -67,9 +67,9 @@ countertermProcesses[plan_]:=Map[Function[p,Join[p,<|"taylor_order"->p["momentum
    connectivity give necessary, not sufficient, conditions for a hard graph. *)
 checkGreenCoverage[task_,vertices_,response_]:=Catch[Module[
  {uv=task["UV"],eft=task["EFT"],req=task["Request"],channels=response["Channels"],light,heavy,tree,missing,uvFields,possible,counts,soft},
- tree=matchTreeWithResponse[task,response];If[FailureQ[tree],Throw[tree,"FM2TheoryStage"]];
+ tree=matchTreeWithResponse[task,response];If[FailureQ[tree],Throw[tree,"FMTheoryStage"]];
  soft=checkSoftInteractions[task,tree["Lagrangian"],"Tree"];
- If[FailureQ[soft],Throw[soft,"FM2TheoryStage"]];
+ If[FailureQ[soft],Throw[soft,"FMTheoryStage"]];
  If[req["Loops"]===0,Return[True]];
  light=Sort[eft["FieldSymbols"]];
  heavy=Lookup[Select[uv["Fields"],#["Role"]==="heavy"&],"Symbol"];
@@ -82,19 +82,19 @@ checkGreenCoverage[task_,vertices_,response_]:=Catch[Module[
    If[AnyTrue[possible,Function[row,counts=Pick[row["Vertices"],(#>0&)/@row["Counts"]];
        Intersection[Flatten[counts],heavy]=!={}]],
     Throw[Failure["MissingGreenChannel",<|"MessageTemplate"->"The Green basis omits a possible UV loop channel with internal heavy lines. Include the channel or establish its absence before matching.",
-     "ExternalFields"->ch,"LoopOrder"->loop|>],"FM2TheoryStage"]],
+     "ExternalFields"->ch,"LoopOrder"->loop|>],"FMTheoryStage"]],
    {loop,req["Loops"]}],{ch,missing}];
  True
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 
 planTheoryMatching[task_]:=Catch[Module[{uv=task["UV"],eft=task["EFT"],request=task["Request"],response,vertices,tasks={},loops,budget,external,uvExternal,combinations,orders,channelId,derivativeOrder,coverage},
- response=BuildOperatorResponses[eft];If[FailureQ[response],Throw[response,"FM2TheoryStage"]];
- If[response["Rank"]<Length[response["Coefficients"]],Throw[Failure["EFTDependentBasis",<|"MessageTemplate"->"The supplied Green basis has undetermined coefficient combinations.","NullSpace"->response["NullSpace"],"Coefficients"->response["Coefficients"]|>],"FM2TheoryStage"]];
- vertices=theoryVertices[uv];If[FailureQ[vertices],Throw[vertices,"FM2TheoryStage"]];loops=request["Loops"];budget=matchingPrecision[request];
+ response=BuildOperatorResponses[eft];If[FailureQ[response],Throw[response,"FMTheoryStage"]];
+ If[response["Rank"]<Length[response["Coefficients"]],Throw[Failure["EFTDependentBasis",<|"MessageTemplate"->"The supplied Green basis has undetermined coefficient combinations.","NullSpace"->response["NullSpace"],"Coefficients"->response["Coefficients"]|>],"FMTheoryStage"]];
+ vertices=theoryVertices[uv];If[FailureQ[vertices],Throw[vertices,"FMTheoryStage"]];loops=request["Loops"];budget=matchingPrecision[request];
  (* Auxiliary higher-dimensional tasks contain tree-induced operators only. *)
  If[request["MaxDimension"]<=6,
   coverage=checkGreenCoverage[task,vertices,response];
-  If[FailureQ[coverage],Throw[coverage,"FM2TheoryStage"]]];
+  If[FailureQ[coverage],Throw[coverage,"FMTheoryStage"]]];
  Do[
   external=channel;uvExternal=external/.task["LightFieldMap"];
   channelId=StringTake[theoryIdentity[fieldName/@external],16];
@@ -105,38 +105,38 @@ planTheoryMatching[task_]:=Catch[Module[{uv=task["UV"],eft=task["EFT"],request=t
     "external_fields"->(fieldName/@uvExternal),"loops"->loop,"legs"->Length[external],"momentum_order"->derivativeOrder,
     "generator_vertex_orders"->orders,"vertex_combinations"->combinations,"matching_object"->"1LPI","off_shell"->True|>,
     channelPrecision[budget,Length[external],derivativeOrder,loop]]],{loop,0,loops}],{channel,response["Channels"]}];
- <|"Schema"->"feammatch2.matching-plan.v2","TaskIdentity"->task["Identity"],"Response"->response,"Precision"->budget,"tasks"->tasks,
+ <|"Schema"->"feammatch.matching-plan.v2","TaskIdentity"->task["Identity"],"Response"->response,"Precision"->budget,"tasks"->tasks,
   "UVVertices"->vertices,"Scope"->"Real scalar component actions; response-driven channels and nonquadratic UV vertex combinations. Quadratic counterterm vertices are separately budgeted insertions.",
   "Identity"->theoryIdentity[{task["Identity"],tasks,response["Identity"]}]|>
-],"FM2TheoryStage"];
-PlanMatching[task_Association/;Lookup[task,"Schema",""]==="feammatch2.matching-task.v2"]:=planTheoryMatching[task];
+],"FMTheoryStage"];
+PlanMatching[task_Association/;Lookup[task,"Schema",""]==="feammatch.matching-task.v2"]:=planTheoryMatching[task];
 
 prepareTheoryGenerationTask[theory_Association,export_Association,task_Association,vertexOrder_Integer,output_String,configuration_Association,derivativeFree_]:=Catch[Module[
  {config=configuration,external,light,card,modelRoot,zeroEligible,zeroExternal,compress},
  external=task["TheoryFields"]/.export["Aliases"]["Fields"];
  light=Lookup[Select[theory["Fields"],#["Role"]==="light"&],"Symbol"]/.export["Aliases"]["Fields"];
- If[external==={},Throw[fail["ProcessFields","Declare external fields for the generated theory task."],"FM2TheoryStage"]];
+ If[external==={},Throw[fail["ProcessFields","Declare external fields for the generated theory task."],"FMTheoryStage"]];
  zeroExternal=task["momentum_order"]===0&&
   (Lookup[task,"taylor_order",task["momentum_order"]]===0||TrueQ[Lookup[task,"zero_external_for_mass_expansion",False]]);
  zeroEligible=zeroExternal&&derivativeFree;
  compress=zeroEligible&&TrueQ[Lookup[config,"ZeroMomentumCompression",True]];
- card=<|"model_name"->"TheoryUFO","unitary_gauge"->False,"DropTadpole"->False,"DropWFcorrection"->False,"fm2_include_local_contacts"->True,
+ card=<|"model_name"->"TheoryUFO","unitary_gauge"->False,"DropTadpole"->False,"DropWFcorrection"->False,"fm_include_local_contacts"->True,
   "n_loop"->task["loops"],"QCDCT_order"->0,"Amp_QCD_order"->0,"Amp_QED_order"->vertexOrder,"Amp_SPC_order"->0,
   "Amp_Min_Ep_Xpt"->-4,"Amp_Max_Ep_Xpt"->2,"incoming"->{SymbolName[First[external]]},"outgoing"->(SymbolName/@Rest[external]),
-  "couplingfactor"->"1","momentum_symmetry"->{},"color_symmetry"->{},"fm2_light_fields"->(SymbolName/@light),
-  "fm2_auxiliary_external_fields"->(SymbolName/@((#["Symbol"]&/@Select[theory["Fields"],TrueQ[Lookup[#,"Auxiliary",False]]&])/.export["Aliases"]["Fields"])),
-  "fm2_external_only_fields"->(SymbolName/@((#["Symbol"]&/@Select[theory["Fields"],TrueQ[Lookup[#,"ExternalOnly",False]]&])/.export["Aliases"]["Fields"])),
-  "fm2_tadpole_free"->TrueQ[Lookup[config,"TadpoleFree",False]],"fm2_zero_momentum_compression"->compress,
-  "fm2_zero_boundary_vertices"->{},"fm2_max_zero_vertices"->Lookup[config,"MaxZeroVertices",0]|>;
+  "couplingfactor"->"1","momentum_symmetry"->{},"color_symmetry"->{},"fm_light_fields"->(SymbolName/@light),
+  "fm_auxiliary_external_fields"->(SymbolName/@((#["Symbol"]&/@Select[theory["Fields"],TrueQ[Lookup[#,"Auxiliary",False]]&])/.export["Aliases"]["Fields"])),
+  "fm_external_only_fields"->(SymbolName/@((#["Symbol"]&/@Select[theory["Fields"],TrueQ[Lookup[#,"ExternalOnly",False]]&])/.export["Aliases"]["Fields"])),
+  "fm_tadpole_free"->TrueQ[Lookup[config,"TadpoleFree",False]],"fm_zero_momentum_compression"->compress,
+  "fm_zero_boundary_vertices"->{},"fm_max_zero_vertices"->Lookup[config,"MaxZeroVertices",0]|>;
  (* Setting external momenta to zero is exact for Taylor order zero even
     with derivative vertices. Graph compression has the stricter separate
     condition because its isomorphism labels do not encode derivative rays. *)
  config=Join[config,<|"ZeroExternalForPotentialTasks"->zeroExternal|>];
  (* The common generator searches output/models; export is required there. *)
  modelRoot=ExpandFileName[FileNameJoin[{output,"models"}]];
- If[ExpandFileName[export["Directory"]]=!=modelRoot,Throw[fail["TheoryModelDirectory","Export the UFO into this theory output's models directory before generation."],"FM2TheoryStage"]];
+ If[ExpandFileName[export["Directory"]]=!=modelRoot,Throw[fail["TheoryModelDirectory","Export the UFO into this theory output's models directory before generation."],"FMTheoryStage"]];
  prepareOffshellTask[theory,card,output,task,vertexOrder,config]
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 
 GenerateTheoryTask[theory_Association,export_Association,task_Association,vertexOrder_Integer,output_String,configuration_Association]:=Module[{results},
  results=generateTheoryBatch[theory,export,{{task,vertexOrder}},output,configuration,"GenerateTask"];

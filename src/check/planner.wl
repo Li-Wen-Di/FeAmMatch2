@@ -1,11 +1,11 @@
-$HistoryLength=0;root=Environment["FM2_ROOT"];out=Environment["FM2_OUTPUT"];
-Get[root<>"/src/wolfram/FeAmMatch2.wl"];
+$HistoryLength=0;root=Environment["FM_ROOT"];out=Environment["FM_OUTPUT"];
+Get[root<>"/src/wolfram/FeAmMatch.wl"];
 If[!DirectoryQ[out],CreateDirectory[out,CreateIntermediateDirectories->True]];
 eft=LoadEFTModel[root<>"/example/example1/input/EFTGreen.fr"];
 uv=LoadUVModel[root<>"/example/example1/input/UV.fr"];
 task=CreateMatchingTask[uv,eft,<|"Loops"->2,"MaxDimension"->6|>];plan=PlanMatching[task];Put[plan,out<>"/plan.wl"];
 checks=<||>;record[n_,c_]:=(AssociateTo[checks,n->TrueQ[c]];Print[n," : ",TrueQ[c]]);
-record["dual_plan_dispatch",AssociationQ[plan]&&plan["Schema"]==="feammatch2.matching-plan.v2"];
+record["dual_plan_dispatch",AssociationQ[plan]&&plan["Schema"]==="feammatch.matching-plan.v2"];
 record["all_requested_loop_orders",Sort[DeleteDuplicates[Lookup[plan["tasks"],"loops"]]]==={0,1,2}];
 record["vertex_counts_from_actual_action",And@@Flatten[Table[Total[c["Counts"]*(Length/@c["Vertices"]-2)]===2t["loops"]+t["legs"]-2,{t,plan["tasks"]},{c,t["vertex_combinations"]}]]];
 record["multiple_vertex_orders_covered",AnyTrue[plan["tasks"],Length[#["generator_vertex_orders"]]>1&]];
@@ -16,14 +16,14 @@ forLoop[pl_,n_]:=Select[pl["tasks"],#["loops"]===n&];
 finalOrders={{2,4,4,0},{4,2,2,0},{6,0,0,0}};
 record["tree_and_two_loop_final_precision",orders[forLoop[plan,0]]===finalOrders&&orders[forLoop[plan,2]]===finalOrders];
 record["one_loop_mass_and_epsilon_reserve",orders[forLoop[plan,1]]==={{2,4,6,1},{4,2,4,1},{6,0,2,1}}];
-record["counterterm_probes_final_precision",orders[FeAmMatch2`Private`countertermProcesses[plan]]===finalOrders];
+record["counterterm_probes_final_precision",orders[FeAmMatch`Private`countertermProcesses[plan]]===finalOrders];
 one=PlanMatching[CreateMatchingTask[uv,eft,<|"Loops"->1,"MaxDimension"->6|>]];
 record["standalone_one_loop_no_reserve",orders[forLoop[one,1]]===finalOrders];
 record["conversion_and_pole_budgets_separate",And@@Flatten[Table[
- budget=FeAmMatch2`Private`matchingPrecision[<|"MaxDimension"->dim,"Loops"->loops,"Tadpole"->"MSbar"|>];
+ budget=FeAmMatch`Private`matchingPrecision[<|"MaxDimension"->dim,"Loops"->loops,"Tadpole"->"MSbar"|>];
  Lookup[budget,{"ConversionDimension","CountertermTreeDimension","CouplingWeight","UVPoleEpsilonOrder"}]===
  {dim,dim+If[loops==2,2,0],dim-4+If[loops==2,2,0],-1},{dim,4,6},{loops,0,2}]]];
-record["finite_heavy_tadpole_only_in_uv",Lookup[FeAmMatch2`Private`matchingPrecision[
+record["finite_heavy_tadpole_only_in_uv",Lookup[FeAmMatch`Private`matchingPrecision[
  <|"MaxDimension"->6,"Loops"->2,"Tadpole"->"heavy_tadpole_free"|>],{"UVPoleEpsilonOrder","EFTPoleEpsilonOrder"}]==={0,-1}];
 response=plan["Response"];
 coeffs=eft["WilsonCoefficients"];renamed=Table[Unique["arbitraryCoefficient"],Length[coeffs]];

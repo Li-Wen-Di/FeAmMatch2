@@ -1,11 +1,11 @@
-(* Use the two shipped outputs by default, or fresh runs via FM2_RESULT_1/2. *)
+(* Use the two shipped outputs by default, or fresh runs via FM_RESULT_1/2. *)
 $HistoryLength=0;
 root=DirectoryName[$InputFileName,2];
-Get[root<>"/src/wolfram/FeAmMatch2.wl"];
+Get[root<>"/src/wolfram/FeAmMatch.wl"];
 test[label_,ok_]:=(Print[label,"  ",TrueQ[ok]];If[!TrueQ[ok],Exit[1]]);
 Do[
  base=root<>"/example/example"<>ToString[i];
- out=Replace[Environment["FM2_RESULT_"<>ToString[i]],Except[_String]:>base<>"/output"];
+ out=Replace[Environment["FM_RESULT_"<>ToString[i]],Except[_String]:>base<>"/output"];
  green[i]=Get[out<>"/green/coefficients.wl"];
  map[i]=Get[out<>"/physical/coefficient-map.wl"];
  physical=Get[out<>"/physical/coefficients.wl"];
@@ -20,7 +20,7 @@ Do[
  test["disk replay "<>ToString[i],ListQ[replay]&&First/@replay===First/@physical&&
   AllTrue[Expand[(Last/@replay)-(Last/@physical)],#===0&]];
  test["legacy map rejected",FailureQ[ReconstructPhysicalCoefficients[Join[map[i],
-   <|"Schema"->"feammatch2.physical-coefficient-map.v2"|>],green[i]]]];
+   <|"Schema"->"feammatch.physical-coefficient-map.v2"|>],green[i]]]];
  ,{i,2}];
 test["same Green names",First/@green[1]===First/@green[2]];
 Do[

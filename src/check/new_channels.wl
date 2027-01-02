@@ -1,5 +1,5 @@
-$HistoryLength=0;root=Environment["FM2_ROOT"];out=Environment["FM2_OUTPUT"];
-Get[root<>"/src/wolfram/FeAmMatch2.wl"];If[!DirectoryQ[out],CreateDirectory[out,CreateIntermediateDirectories->True]];
+$HistoryLength=0;root=Environment["FM_ROOT"];out=Environment["FM_OUTPUT"];
+Get[root<>"/src/wolfram/FeAmMatch.wl"];If[!DirectoryQ[out],CreateDirectory[out,CreateIntermediateDirectories->True]];
 checks=<||>;check[n_,c_]:=(AssociateTo[checks,n->TrueQ[c]];Print[n," : ",checks[n]]);
 Do[
  uv=LoadUVModel[root<>"/src/check/fixtures/"<>name<>"/UV.wl"];eft=LoadEFTModel[root<>"/src/check/fixtures/"<>name<>"/EFTGreen.wl"];

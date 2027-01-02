@@ -1,5 +1,5 @@
 {
-  "schema": "feammatch2.bundled-assets.v1",
+  "schema": "feammatch.bundled-assets.v1",
   "opiter": {
     "upstream": "https://bitbucket.org/jaegoode/opiter",
     "revision": "192084f30b87fc3c5c50ee20cfad0334c6661889",

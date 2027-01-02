@@ -1,4 +1,4 @@
-Begin["FeAmMatch2`Private`"];
+Begin["FeAmMatch`Private`"];
 (* One-loop Tr log of the scalar Hessian. Background derivatives are obtained
    from exact local vertices, with two quantum slots; cyclic ordered labelled
    partitions implement functional differentiation of the trace. No UFO,
@@ -26,7 +26,7 @@ localPoleUVConvergentQ[numerator_,q_,vectors_List,n_Integer,eps_]:=Module[{s=Uni
  rank=Exponent[x,s];TrueQ[4+rank-2n<0]
 ];
 
-FeAmMatch2`ComputeLocalOneLoopPoles[task_Association,eft_Association,baseRules_List,processes_List,directory_String,configuration_Association]:=Catch[Module[
+FeAmMatch`ComputeLocalOneLoopPoles[task_Association,eft_Association,baseRules_List,processes_List,directory_String,configuration_Association]:=Catch[Module[
  {out=ExpandFileName[directory],cfg=configuration,fields=eft["FieldSymbols"],massRules,masses,
   rho=Unique["poleWeight"],t=Unique["poleDirection"],q=modelSymbol["q1"],eps=modelSymbol["eps"],
   directions,weighted,interaction,quadratic,sizes,maximum,cache=<||>,vertex,slots,
@@ -40,21 +40,21 @@ FeAmMatch2`ComputeLocalOneLoopPoles[task_Association,eft_Association,baseRules_L
  limit=Lookup[cfg,"LocalPoleTermLimit",2000000];
  optimized=TrueQ[Lookup[cfg,"OptimizeLocalPoles",True]];
  auditMode=Lookup[cfg,"LocalPoleAudit","External"];
- If[!MemberQ[{"External","Embedded"},auditMode],Throw[fail["LocalPoleAudit","Choose External or Embedded for LocalPoleAudit."],"FM2TheoryStage"]];
+ If[!MemberQ[{"External","Embedded"},auditMode],Throw[fail["LocalPoleAudit","Choose External or Embedded for LocalPoleAudit."],"FMTheoryStage"]];
  massRules=Table[f["Mass"]->SelectFirst[task["UV"]["Fields"],#["Symbol"]===(f["Symbol"]/.task["LightFieldMap"])&]["Mass"],{f,eft["Fields"]}];
  masses=Association[Table[f["Symbol"]->(f["Mass"]/.massRules),{f,eft["Fields"]}]];
- If[MemberQ[Values[masses],0],Throw[fail["MasslessPoleExtraction","The local Hessian backend currently requires nonzero reference light masses."],"FM2TheoryStage"]];
+ If[MemberQ[Values[masses],0],Throw[fail["MasslessPoleExtraction","The local Hessian backend currently requires nonzero reference light masses."],"FMTheoryStage"]];
  weighted=eft["Lagrangian"]/.Table[c->rho^Max[0,-eft["Parameters"][c]["Dimension"]]((c/.baseRules)+t If[MemberQ[First/@directions,c],c/.directions,0]),{c,eft["WilsonCoefficients"]}];
- interaction=scalarActionTheory[eft,(weighted-freeScalarAction[eft])/.massRules];If[FailureQ[interaction],Throw[interaction,"FM2TheoryStage"]];
+ interaction=scalarActionTheory[eft,(weighted-freeScalarAction[eft])/.massRules];If[FailureQ[interaction],Throw[interaction,"FMTheoryStage"]];
  (* The reference free kernel is exact. Zero-background perturbations are
     permitted once in the direction, including mass, kinetic and Box^2. *)
  quadratic=Select[interaction["Terms"],#["FieldDegree"]<=2&&Expand[#["Coefficient"]/.t->0]=!=0&];
- If[quadratic=!={},Throw[fail["LocalPoleFreeKernel","Tree quadratic action must equal the declared canonical diagonal massive reference kernel."],"FM2TheoryStage"]];
+ If[quadratic=!={},Throw[fail["LocalPoleFreeKernel","Tree quadratic action must equal the declared canonical diagonal massive reference kernel."],"FMTheoryStage"]];
  sizes=DeleteDuplicates[#["FieldDegree"]-2&/@Select[interaction["Terms"],#["FieldDegree"]>=2&]];
- slots=Table[Symbol["FeAmMatch2`LocalPoleMomenta`v"<>ToString[i]],{i,Max[2,Max[0,Sequence@@sizes]+2]}];
+ slots=Table[Symbol["FeAmMatch`LocalPoleMomenta`v"<>ToString[i]],{i,Max[2,Max[0,Sequence@@sizes]+2]}];
  vertex[species_List]:=Module[{id=ToString[species,InputForm],v},
   If[KeyExistsQ[cache,id],Return[cache[id]]];
-  v=ScalarLocalVertex[interaction,species,Take[slots,Length[species]]];If[FailureQ[v],Throw[v,"FM2TheoryStage"]];AssociateTo[cache,id->v];v];
+  v=ScalarLocalVertex[interaction,species,Take[slots,Length[species]]];If[FailureQ[v],Throw[v,"FMTheoryStage"]];AssociateTo[cache,id->v];v];
  Do[
   p=process;external=p["EFTFields"];momenta=independentExternalMomenta[Length[external]];independent=Most[momenta];integrand=0;
   beforeProcessed=processed;beforeConvergent=convergent;
@@ -71,7 +71,7 @@ FeAmMatch2`ComputeLocalOneLoopPoles[task_Association,eft_Association,baseRules_L
       If[kernel===0,term=0;Break[]];
       kernel=kernel/.Thread[Take[slots,Length[ff]]->Join[{routes[[i]],-routes[[i+1]]},If[zeroExternal,ConstantArray[0,Length[partition[[i]]]],momenta[[partition[[i]]]]]]];
       term=localPolePolynomialCut[term kernel,rho,t,maximum];If[term===0,Break[]],{i,n}];
-     If[term===0,Continue[]];processed++;If[processed>limit,Throw[fail["LocalPoleResourceLimit","Local Hessian trace exceeded LocalPoleTermLimit; no incomplete result was published."],"FM2TheoryStage"]];
+     If[term===0,Continue[]];processed++;If[processed>limit,Throw[fail["LocalPoleResourceLimit","Local Hessian trace exceeded LocalPoleTermLimit; no incomplete result was published."],"FMTheoryStage"]];
      If[optimized&&localPoleUVConvergentQ[term,q,Join[{q},independent],n,eps],convergent++;Continue[]];
      term=(-1)^n term Times@@Table[Den[routes[[i]],masses[state[[i]]],0],{i,n}]/2;
      integrand+=term,
@@ -81,8 +81,8 @@ FeAmMatch2`ComputeLocalOneLoopPoles[task_Association,eft_Association,baseRules_L
   integrand=Expand[expandScalarProducts[integrand,Join[{q},independent]]];
   If[integrand===0,expression=0;result=<|"Stage"->"zero_hessian_trace"|>;laurent=<||>,
    Print["Local Hessian pole ",Length[external]," legs, ",p["momentum_order"]," external-momentum order"];
-   result=EvaluateHardAmplitude[integrand,{q},independent,DeleteDuplicates[Values[masses]],{},p["momentum_order"],cfg];If[FailureQ[result],Throw[result,"FM2TheoryStage"]];
-   laurent=LaurentVacuum[result["Expression"],eps,modelSymbol["mu"],-1,cfg];If[FailureQ[laurent],Throw[laurent,"FM2TheoryStage"]];expression=Coefficient[Expand[laurent["Expression"]],eps,-1]/eps];
+   result=EvaluateHardAmplitude[integrand,{q},independent,DeleteDuplicates[Values[masses]],{},p["momentum_order"],cfg];If[FailureQ[result],Throw[result,"FMTheoryStage"]];
+   laurent=LaurentVacuum[result["Expression"],eps,modelSymbol["mu"],-1,cfg];If[FailureQ[laurent],Throw[laurent,"FMTheoryStage"]];expression=Coefficient[Expand[laurent["Expression"]],eps,-1]/eps];
   key=theoryChannelKey[external];
   AssociateTo[channels,key-><|"ExternalFields"->external,"Expression"->Expand[Coefficient[expression,t,0]],"Momenta"->momenta,"Process"->p|>];
   AssociateTo[directionChannels,key-><|"ExternalFields"->external,"Expression"->Expand[Coefficient[expression,t,1]],"Momenta"->momenta,"Process"->p|>];
@@ -99,6 +99,6 @@ FeAmMatch2`ComputeLocalOneLoopPoles[task_Association,eft_Association,baseRules_L
   "SignConvention"->"Channels contain loop-divergence residues; action counterterms are their negatives."|>;
  If[auditMode==="Embedded",AssociateTo[result,"Records"->records]];
  writeResultArtifact[out,"local-one-loop-poles",result];result
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 
 End[];

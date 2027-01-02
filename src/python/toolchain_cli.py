@@ -16,14 +16,14 @@ PROJECT = ROOT / "packages"
 RECEIPT = ROOT / ".toolchain-check.local.json"
 RUN_KEYS = {"JuliaWorkers", "FORMWorkers", "ReuseIntermediates"}
 ENVIRONMENT = {
-    "WolframExecutable": "FEAMMATCH2_WOLFRAM",
-    "JuliaExecutable": "FEAMMATCH2_JULIA",
-    "PythonExecutable": "FEAMMATCH2_PYTHON",
-    "FORMExecutable": "FEAMMATCH2_FORM",
-    "TFORMExecutable": "FEAMMATCH2_TFORM",
-    "QGRAFExecutable": "FEAMMATCH2_QGRAF",
+    "WolframExecutable": "FEAMMATCH_WOLFRAM",
+    "JuliaExecutable": "FEAMMATCH_JULIA",
+    "PythonExecutable": "FEAMMATCH_PYTHON",
+    "FORMExecutable": "FEAMMATCH_FORM",
+    "TFORMExecutable": "FEAMMATCH_TFORM",
+    "QGRAFExecutable": "FEAMMATCH_QGRAF",
     "FeynRulesDirectory": "FEYNRULES_DIRECTORY",
-    "ABC4EFTDirectory": "FEAMMATCH2_ABC4EFT",
+    "ABC4EFTDirectory": "FEAMMATCH_ABC4EFT",
 }
 COMMANDS = {
     "WolframExecutable": ("WolframKernel", "MathKernel", "math",
@@ -38,7 +38,7 @@ ENTRY_FILES = {"FeynRulesDirectory": "FeynRules.m", "ABC4EFTDirectory": "Kernel/
 
 
 def read_config():
-    path = Path(os.environ.get("FM2_TOOLCHAIN", ROOT / "config.toml")).expanduser().absolute()
+    path = Path(os.environ.get("FM_TOOLCHAIN", ROOT / "config.toml")).expanduser().absolute()
     if path.suffix == ".json":
         data = json.loads(path.read_text())
     else:
@@ -150,7 +150,7 @@ def prepare_assets():
 
 
 def configured_tools():
-    return json.loads(os.environ["FM2_RESOLVED_TOOLCHAIN"])
+    return json.loads(os.environ["FM_RESOLVED_TOOLCHAIN"])
 
 
 def kernel_script(config, script):
@@ -165,9 +165,9 @@ def run_example(example):
     if not valid:
         print("\n".join(rows), file=sys.stderr)
         return 2
-    out = Path(os.environ.get("FM2_OUTPUT", example / "output")).expanduser().absolute()
-    os.environ.update(FM2_EXAMPLE_DIR=str(example), FM2_OUTPUT=str(out),
-                      FM2_RESOLVED_TOOLCHAIN=json.dumps(config), FM2_TOOLCHAIN_RECEIPT=str(RECEIPT))
+    out = Path(os.environ.get("FM_OUTPUT", example / "output")).expanduser().absolute()
+    os.environ.update(FM_EXAMPLE_DIR=str(example), FM_OUTPUT=str(out),
+                      FM_RESOLVED_TOOLCHAIN=json.dumps(config), FM_TOOLCHAIN_RECEIPT=str(RECEIPT))
     cmd = kernel_script(config, ROOT / "src" / "wolfram" / "run-example.wls")
     os.execv(cmd[0], cmd)
 
@@ -184,7 +184,7 @@ def main(args):
     if action == "run" and len(rest) == 1:
         return run_example(Path(rest[0]))
     if action == "probe-qgraf" and len(rest) == 1:
-        with tempfile.TemporaryDirectory(prefix="fm2-qgraf-") as directory:
+        with tempfile.TemporaryDirectory(prefix="fm-qgraf-") as directory:
             result = subprocess.run([rest[0], "qgraf.dat"], cwd=directory, stdin=subprocess.DEVNULL,
                                     capture_output=True, text=True, timeout=15)
         print(result.stdout + result.stderr)
@@ -197,7 +197,7 @@ def main(args):
         subprocess.run([config["JuliaExecutable"], "--startup-file=no", f"--project={PROJECT}", *rest],
                        env=env, check=True)
     elif action == "verify":
-        env = os.environ | {"FM2_TOOLCHAIN_RECEIPT": str(RECEIPT)}
+        env = os.environ | {"FM_TOOLCHAIN_RECEIPT": str(RECEIPT)}
         subprocess.run(kernel_script(config, ROOT / "src" / "wolfram" / "check-toolchain.wls"),
                        env=env, check=True)
     else:

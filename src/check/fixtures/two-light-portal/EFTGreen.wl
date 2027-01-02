@@ -1,4 +1,4 @@
-<|"Schema"->"feammatch2.theory.v2","Name"->"TwoLightPortalGreen",
+<|"Schema"->"feammatch.theory.v2","Name"->"TwoLightPortalGreen",
  "Fields"->{<|"Name"->"x","Symbol"->x,"Role"->"light","Mass"->mG|>,<|"Name"->"y","Symbol"->y,"Role"->"light","Mass"->mG|>},
  "Parameters"-><|mG-><|"Dimension"->1,"Value"->1|>,mx2-><|"Dimension"->2|>,my2-><|"Dimension"->2|>,zx-><|"Dimension"->0|>,zy-><|"Dimension"->0|>,boxx-><|"Dimension"->-2|>,boxy-><|"Dimension"->-2|>,lx-><|"Dimension"->0|>,lxy-><|"Dimension"->0|>,ly-><|"Dimension"->0|>,bx-><|"Dimension"->-2|>,by-><|"Dimension"->-2|>,r1-><|"Dimension"->-2|>,r2-><|"Dimension"->-2|>,r3-><|"Dimension"->-2|>,c60-><|"Dimension"->-2|>,c61-><|"Dimension"->-2|>,c62-><|"Dimension"->-2|>,c63-><|"Dimension"->-2|>|>,
  "WilsonCoefficients"->{mx2,my2,zx,zy,boxx,boxy,lx,lxy,ly,bx,by,r1,r2,r3,c60,c61,c62,c63},

@@ -7,7 +7,7 @@ $cacheStats=<||>;
 cacheCount[name_]:=AssociateTo[$cacheStats,name->(Lookup[$cacheStats,name,0]+1)];
 
 startIntermediateCache[out_,work_,identity_]:=(
- $cacheRoot=FileNameJoin[{out,".fm2-cache",identity}];
+ $cacheRoot=FileNameJoin[{out,".fm-cache",identity}];
  $cacheStaging=FileNameJoin[{work,"cache-"<>CreateUUID[]}];
 );
 

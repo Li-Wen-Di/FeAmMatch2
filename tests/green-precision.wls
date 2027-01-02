@@ -2,16 +2,16 @@
    retained loop-evidence.wl files for a direct pre-truncation comparison. *)
 $HistoryLength=0;
 root=DirectoryName[$InputFileName,2];
-Get[root<>"/src/wolfram/FeAmMatch2.wl"];
+Get[root<>"/src/wolfram/FeAmMatch.wl"];
 test[label_,ok_]:=(Print[label,"  ",TrueQ[ok]];If[!TrueQ[ok],Exit[1]]);
 zero[x_]:=Together[Expand[x]]===0;
 (* At one loop, the physical mass receives the mass, kinetic and
    four-derivative two-point terms. Use no conversion map in this check. *)
 massShift[rules_]:=Coefficient[Expand[(mG2-mL^2 ZG+mL^4 CBoxG)/.rules],h,1];
-clean[expr_]:=expr/.s_Symbol/;StringStartsQ[Context[s],{"FeAmMatch2`Input","FeAmMatch2`Model`"}]:>Symbol["Global`"<>SymbolName[s]];
+clean[expr_]:=expr/.s_Symbol/;StringStartsQ[Context[s],{"FeAmMatch`Input","FeAmMatch`Model`"}]:>Symbol["Global`"<>SymbolName[s]];
 Do[
  label=ToString[i];
- out=Replace[Environment["FM2_RESULT_"<>label],Except[_String]:>root<>"/example/example"<>label<>"/output"];
+ out=Replace[Environment["FM_RESULT_"<>label],Except[_String]:>root<>"/example/example"<>label<>"/output"];
  green[i]=Get[out<>"/green/coefficients.wl"];
  map[i]=Get[out<>"/physical/coefficient-map.wl"];
  full[i]=GreenRulesForConversion[map[i],green[i],map[i]["TaskIdentity"]];
@@ -22,7 +22,7 @@ Do[
     Join[map[i],<|"GreenPrecisionCorrections"->{}|>],green[i]],Failure["CoefficientMapIntegrity",_]]];
  test["target results unchanged "<>label,green[i]===Get[out<>"/green/coefficients.wl"]];
  test["unbound map "<>label,FailureQ[GreenRulesForConversion[KeyDrop[map[i],"GreenDigest"],green[i]]]];
- evidence=Environment["FM2_EVIDENCE_"<>label];
+ evidence=Environment["FM_EVIDENCE_"<>label];
  If[StringQ[evidence],
   test["retained evidence "<>label,FileExistsQ[evidence]];
   data=Get[evidence];

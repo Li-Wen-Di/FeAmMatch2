@@ -1,8 +1,8 @@
-<|"Schema" -> "feammatch2.physical-coefficient-map.v3",
+<|"Schema" -> "feammatch.physical-coefficient-map.v3",
  "TaskIdentity" ->
-  "8006a2b86ba01a5a033be75baba97abd4c8abd4e38568cf31e4c47f90acc69b8",
+  "8b739a32c6b48245e1ccd05eecb67aaf6504fa6d6729b07eb6924cc5476a5b3f",
  "GreenBasisIdentity" ->
-  "32741215cdf29620b96b53d3c0c43c3054b2cbf7cb6af32b518dd68f83098076",
+  "b36ea8b4ec6d755bfe3be70dffdcd1215d091eedf312f5c78f8ebe471375b007",
  "Tadpole" -> "MSbar", "BasisConversionCounting" -> "EFTSoftMass",
  "Rules" -> {C1 -> g1L0 + g1L1*h - g1L0*g2L1*h + g1L0^2*g3L1*h + g1L2*h^2 -
      g1L1*g2L1*h^2 + g1L0*g2L1^2*h^2 - g1L0*g2L2*h^2 + 2*g1L0*g1L1*g3L1*h^2 -
@@ -70,4 +70,4 @@
   <|C1 -> 2, C2 -> 4, C3 -> 6|>, "GreenDigest" ->
   "d4f8a9393fd60f4f788bf08adad89023f9e1427f66be8ab30867c17797f38a84",
  "MapDigest" ->
-  "7e7d2407de9dcd04016c22266561bf42e3b69583f28c936a4b851a93a5c2a88f"|>
+  "d28366fc39f53012104faf7d52bea1207b1a3d811f2586ae2cac9f6ee38ea3ea"|>

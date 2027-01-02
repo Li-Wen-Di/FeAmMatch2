@@ -3,7 +3,7 @@
 kernelScript[executable_,script_]:={executable,"-pacletreadonly","-script",script};
 
 processEnvironment[environment_List]:=Module[{inherited},
- inherited=Select[(#->Environment[#])&/@{"PATH","HOME","TMPDIR","JULIA_DEPOT_PATH","JULIA_LOAD_PATH","FEAMMATCH2_JULIA"},StringQ[Last[#]]&];
+ inherited=Select[(#->Environment[#])&/@{"PATH","HOME","TMPDIR","JULIA_DEPOT_PATH","JULIA_LOAD_PATH","FEAMMATCH_JULIA"},StringQ[Last[#]]&];
  Normal[Join[Association[inherited],Association[environment]]]
 ];
 
@@ -34,7 +34,7 @@ startGenerationWorkers[batch_,count_]:=Module[{p,ready},
  (* Early launch can start more workers than the first batch will use. *)
  Do[
   ready=Quiet@Check[TimeConstrained[ReadLine[p],120,$Failed],$Failed];
-  If[ready=!="FM2_WORKER_READY",Return[fail["GenerationWorker","A Julia worker did not initialize."],Module]],
+  If[ready=!="FM_WORKER_READY",Return[fail["GenerationWorker","A Julia worker did not initialize."],Module]],
   {p,Take[$generationWorkers,{$generationWorkersReady+1,count}]}];
  $generationWorkersReady=count;
  True
@@ -86,7 +86,7 @@ runGenerationBatches[batches_List,event_String,consume_:None]:=Module[
   If[Export[FileNameJoin[{dir,"tasks.tsv"}],manifest,"Text",CharacterEncoding->"UTF8"]===$Failed,
    Return[generationFailure[batch,"cannot publish generation manifest"]]];
   Do[
-   job=Quiet@Check[WriteLine[workers[[slot]],StringRiffle[{"FM2_QUEUE",dir,ToString[slot]},"\t"]],$Failed];
+   job=Quiet@Check[WriteLine[workers[[slot]],StringRiffle[{"FM_QUEUE",dir,ToString[slot]},"\t"]],$Failed];
    If[job===$Failed,Return[generationFailure[batch,"worker rejected the queue"],Module]],
    {slot,count}];
   done=Table[FileNameJoin[{dir,"done-"<>ToString[slot]}],{slot,count}];

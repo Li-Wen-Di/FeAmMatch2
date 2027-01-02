@@ -12,7 +12,7 @@ M$Parameters = {
  CDG == {ParameterType -> External, ComplexParameter -> False, Value -> 1/10000},
  CBoxG == {ParameterType -> External, ComplexParameter -> False, Value -> 1/10000}
 };
-FM2$WilsonCoefficients = {mG2,ZG,CBoxG,C4G,CDG,C6G};
+FM$WilsonCoefficients = {mG2,ZG,CBoxG,C4G,CDG,C6G};
 Ltot := Block[{mu,nu},ZG del[phi,mu]^2/2-mG2 phi^2/2
  -C4G phi^4/24-C6G phi^6/720
  -CDG phi^3 del[del[phi,mu],mu]/24

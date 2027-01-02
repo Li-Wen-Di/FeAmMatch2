@@ -1,6 +1,6 @@
 $HistoryLength=0;
-root=Environment["FM2_ROOT"];out=Environment["FM2_OUTPUT"];
-Get[root<>"/src/wolfram/FeAmMatch2.wl"];
+root=Environment["FM_ROOT"];out=Environment["FM_OUTPUT"];
+Get[root<>"/src/wolfram/FeAmMatch.wl"];
 If[!DirectoryQ[out],CreateDirectory[out,CreateIntermediateDirectories->True]];
 checks=<||>;details=<||>;
 record[name_,condition_,detail_:Null]:=(AssociateTo[checks,name->TrueQ[condition]];AssociateTo[details,name->ToString[detail,InputForm]];Print[name," : ",TrueQ[condition]]);
@@ -36,7 +36,7 @@ mEFT=First[eft["Fields"]]["Mass"];
 badEftMass=LoadEFTModel[Join[eft,<|"Fields"->ReplacePart[eft["Fields"],1->Join[First[eft["Fields"]],<|"Mass"->mUV|>]],
  "Parameters"->Join[KeyDrop[eft["Parameters"],mEFT],<|mUV-><|"Dimension"->1,"Value"->1|>|>]|>]];
 record["cross_model_mass_collision_rejected",FailureQ[CreateMatchingTask[uv,badEftMass,<|"Loops"->1|>]]&&First[CreateMatchingTask[uv,badEftMass,<|"Loops"->1|>]]==="CrossModelSymbolCollision"];
-badEftReserved=LoadEFTModel[<|"Schema"->"feammatch2.theory.v2","Name"->"BadReserved",
+badEftReserved=LoadEFTModel[<|"Schema"->"feammatch.theory.v2","Name"->"BadReserved",
  "Fields"->{<|"Name"->"phi","Symbol"->Symbol["Global`phi"],"Role"->"light","Mass"->Symbol["Global`mG"]|>},
  "Parameters"-><|Symbol["Global`mG"]-><|"Dimension"->1|>,Symbol["Global`h"]-><|"Dimension"->2|>|>,
  "WilsonCoefficients"->{Symbol["Global`h"]},

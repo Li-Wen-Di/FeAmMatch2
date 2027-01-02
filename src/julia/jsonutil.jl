@@ -1,5 +1,5 @@
 # JSON for scalar graph/amplitude metadata without extra Julia dependencies.
-function fm2json(x)
+function fmjson(x)
     if x === nothing
         return "null"
     elseif x isa AbstractString
@@ -8,9 +8,9 @@ function fm2json(x)
             Int(c) < 32 ? "\\u" * string(Int(c), base=16, pad=4) : string(c)
             for c in x)) * "\""
     elseif x isa AbstractDict
-        return "{" * join((fm2json(string(k))*":"*fm2json(x[k]) for k in sort(collect(keys(x)),by=string)),",") * "}"
+        return "{" * join((fmjson(string(k))*":"*fmjson(x[k]) for k in sort(collect(keys(x)),by=string)),",") * "}"
     elseif x isa AbstractVector
-        return "[" * join(fm2json.(x),",") * "]"
+        return "[" * join(fmjson.(x),",") * "]"
     elseif x isa Bool
         return x ? "true" : "false"
     elseif x isa Integer || x isa AbstractFloat

@@ -1,9 +1,9 @@
-# Scalar off-shell extensions confined to the FeAmMatch2 worker process.
+# Scalar off-shell extensions confined to the FeAmMatch worker process.
 # Portions adapted from FeAmGen; see the third-party notices in README.md.
-Base.pkgversion(FeAmGen) == v"1.1.5" || error("FeAmMatch2 requires FeAmGen 1.1.5")
+Base.pkgversion(FeAmGen) == v"1.1.5" || error("FeAmMatch requires FeAmGen 1.1.5")
 
 @eval FeAmGen begin
-    const FM2_SCALAR_ZERO_EXTERNAL = Dict{Basic,Basic}()
+    const FM_SCALAR_ZERO_EXTERNAL = Dict{Basic,Basic}()
     function generate_kin_relation(graph_list::Vector{Graph})::Dict{Basic,Basic}
         # Keep SP and tree Den objects symbolic. Momentum conservation is
         # separately implemented by generate_amplitude/factor_out_loop_den.
@@ -47,8 +47,8 @@ Base.pkgversion(FeAmGen) == v"1.1.5" || error("FeAmMatch2 requires FeAmGen 1.1.5
         end
         new_lorentz_list = map(lorentz_list) do expression
             numerator = expression / width_den_prod
-            if !isempty(FM2_SCALAR_ZERO_EXTERNAL)
-                numerator = subs(numerator, FM2_SCALAR_ZERO_EXTERNAL)
+            if !isempty(FM_SCALAR_ZERO_EXTERNAL)
+                numerator = subs(numerator, FM_SCALAR_ZERO_EXTERNAL)
                 scalar_zeros = Dict{Basic,Basic}()
                 pending = Basic[numerator]
                 seen = Set{Basic}()
@@ -71,8 +71,8 @@ Base.pkgversion(FeAmGen) == v"1.1.5" || error("FeAmMatch2 requires FeAmGen 1.1.5
             end
             expand(numerator)
         end
-        if !isempty(FM2_SCALAR_ZERO_EXTERNAL)
-            den_prod = subs(den_prod, FM2_SCALAR_ZERO_EXTERNAL)
+        if !isempty(FM_SCALAR_ZERO_EXTERNAL)
+            den_prod = subs(den_prod, FM_SCALAR_ZERO_EXTERNAL)
         end
         is_den(x) = is_FunctionSymbol(x) && get_name(x) == "Den"
         factors = den_prod == 1 ? Basic[] :
@@ -119,30 +119,30 @@ end
 
 # Dispatch to the original package methods at the world before adding the two
 # wrappers. FORM dispatch was installed first so both paths use the same tool.
-@eval FeAmGen const FM2_FORM_WORLD = Base.get_world_counter()
+@eval FeAmGen const FM_FORM_WORLD = Base.get_world_counter()
 @eval FeAmGen begin
-    const FM2_LORENTZ_CACHE = Ref{Union{Nothing,Dict{Tuple,Vector{Basic}}}}(nothing)
+    const FM_LORENTZ_CACHE = Ref{Union{Nothing,Dict{Tuple,Vector{Basic}}}}(nothing)
 
     function simplify_color_factors(graph::Graph, index::Int64, factors::Vector{Basic})::Vector{Basic}
         if all(x -> iszero(x) || x == 1 || x == -1, factors) &&
                 all(edge -> edge.property[:particle].color === :singlet, graph.edge_list)
             return factors
         end
-        return Base.invoke_in_world(FM2_FORM_WORLD, simplify_color_factors, graph, index, factors)
+        return Base.invoke_in_world(FM_FORM_WORLD, simplify_color_factors, graph, index, factors)
     end
 
     function contract_Dirac_indices_noexpand(graph::Graph, index::Int64,
                                              terms::Vector{Basic}; dir::String=pwd())::Vector{Basic}
-        original() = Base.invoke_in_world(FM2_FORM_WORLD, contract_Dirac_indices_noexpand,
+        original() = Base.invoke_in_world(FM_FORM_WORLD, contract_Dirac_indices_noexpand,
                                           graph, index, terms; dir=dir)
-        cache = FM2_LORENTZ_CACHE[]
+        cache = FM_LORENTZ_CACHE[]
         isnothing(cache) && return original()
         return copy(get!(original, cache, Tuple(terms)))
     end
 end
 
 function generate_amplitude_with_cache(model, card, directory)
-    cache = FeAmGen.FM2_LORENTZ_CACHE
+    cache = FeAmGen.FM_LORENTZ_CACHE
     cache[] = Dict{Tuple,Vector{FeAmGen.Basic}}()
     try
         return FeAmGen.generate_amplitude(model, card; dir=directory)

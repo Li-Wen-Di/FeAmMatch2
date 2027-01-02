@@ -4,16 +4,16 @@ ClearAll[scalarExactParities,scalarTypeAllowed,translateABCHoldJet,translateABCS
 scalarExactParities[eft_]:=Catch[Module[{fields=eft["FieldSymbols"],action=eft["Lagrangian"],rules},
  Select[Rest[Subsets[fields]],Function[odd,rules=Join[Thread[odd->-odd],{ScalarJet[f_,ind_]/;MemberQ[odd,f]:>-ScalarJet[f,ind]}];
   Expand[SubstituteScalarFields[action,Thread[fields->(fields/.Thread[odd->-odd])],fields]-action]===0]]
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 scalarTypeAllowed[powers_,fields_,parities_]:=AllTrue[parities,Function[odd,EvenQ[Sum[If[MemberQ[odd,fields[[i]]],powers[[i]],0],{i,Length[fields]}]]]];
 translateABCHoldJet[expr_,aliasMap_Association]:=Module[{factors,indices={},fields={}},
  factors=If[Head[expr]===Times,List@@expr,{expr}];
  Do[
   Which[
    MatchQ[factor,(Subscript|Superscript)[_,_]],
-    AppendTo[indices,Symbol["FeAmMatch2`ABCLorentz`mu"<>IntegerString[Hash[factor[[2]]],16]]],
+    AppendTo[indices,Symbol["FeAmMatch`ABCLorentz`mu"<>IntegerString[Hash[factor[[2]]],16]]],
    MatchQ[factor,Power[(Subscript|Superscript)[_,_],n_Integer/;n>0]],
-    indices=Join[indices,ConstantArray[Symbol["FeAmMatch2`ABCLorentz`mu"<>IntegerString[Hash[factor[[1,2]]],16]],factor[[2]]]],
+    indices=Join[indices,ConstantArray[Symbol["FeAmMatch`ABCLorentz`mu"<>IntegerString[Hash[factor[[1,2]]],16]],factor[[2]]]],
    Head[factor]===Symbol&&KeyExistsQ[aliasMap,SymbolName[factor]],
     AppendTo[fields,aliasMap[SymbolName[factor]]],
    True,Return[$Failed,Module]],{factor,factors}];
@@ -21,16 +21,16 @@ translateABCHoldJet[expr_,aliasMap_Association]:=Module[{factors,indices={},fiel
 ];
 translateABCScalar[expression_,aliases_List]:=Catch[Module[{result=expression,aliasMap=Association[aliases]},
  result=result/.HoldPattern[h_[x_,___]]/;Head[h]===Symbol&&SymbolName[h]==="ContractDelta":>x;
- result=result/.HoldPattern[HoldForm[inner_]]:>With[{jet=translateABCHoldJet[inner,aliasMap]},If[jet===$Failed,Throw[fail["ABCOperatorSyntax","ABC4EFT returned a scalar derivative expression not supported by this adapter."],"FM2TheoryStage"],jet]];
+ result=result/.HoldPattern[HoldForm[inner_]]:>With[{jet=translateABCHoldJet[inner,aliasMap]},If[jet===$Failed,Throw[fail["ABCOperatorSyntax","ABC4EFT returned a scalar derivative expression not supported by this adapter."],"FMTheoryStage"],jet]];
  result=result/.s_Symbol/;KeyExistsQ[aliasMap,SymbolName[s]]:>aliasMap[SymbolName[s]];
- If[!FreeQ[result,_HoldForm|_DisplayForm|_Subscript|_Superscript],Throw[fail["ABCOperatorSyntax","ABC4EFT returned a scalar tensor expression not supported by this adapter."],"FM2TheoryStage"]];
+ If[!FreeQ[result,_HoldForm|_DisplayForm|_Subscript|_Superscript],Throw[fail["ABCOperatorSyntax","ABC4EFT returned a scalar tensor expression not supported by this adapter."],"FMTheoryStage"]];
  Expand[result]
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 queryABC4EFTTypes[eft_Association,types_List,directory_String,stem_String,config_Association]:=Catch[Module[
  {fields=eft["FieldSymbols"],modelNames,aliases,abc,wolfram,out=ExpandFileName[directory],script,resultFile,source,job,raw,operators={},evidence={},matrix,mbasis,activeCols,translated,type,combined,terms,canonical},
- If[types==={},Throw[<|"Operators"->{},"Queries"->{},"RawResult"->Null|>,"FM2TheoryStage"]];
+ If[types==={},Throw[<|"Operators"->{},"Queries"->{},"RawResult"->Null|>,"FMTheoryStage"]];
  abc=Lookup[config,"ABC4EFTDirectory",Missing[]];wolfram=Lookup[config,"WolframExecutable",Missing[]];
- If[!StringQ[abc]||!FileExistsQ[FileNameJoin[{abc,"Kernel","init.m"}]]||!StringQ[wolfram]||!FileExistsQ[wolfram],Throw[fail["ABCDependency","Declare ABC4EFTDirectory and WolframExecutable for automatic physical-basis generation."],"FM2TheoryStage"]];
+ If[!StringQ[abc]||!FileExistsQ[FileNameJoin[{abc,"Kernel","init.m"}]]||!StringQ[wolfram]||!FileExistsQ[wolfram],Throw[fail["ABCDependency","Declare ABC4EFTDirectory and WolframExecutable for automatic physical-basis generation."],"FMTheoryStage"]];
  If[!DirectoryQ[out],CreateDirectory[out,CreateIntermediateDirectories->True]];
  modelNames=Table["fmfield"<>ToString[i],{i,Length[fields]}];aliases=Thread[modelNames->fields];
  script=FileNameJoin[{out,stem<>".wl"}];resultFile=FileNameJoin[{out,stem<>"-raw.wl"}];
@@ -40,53 +40,53 @@ queryABC4EFTTypes[eft_Association,types_List,directory_String,stem_String,config
   "workingKey=SelectFirst[First/@Options[ABC4EFT`GetBasisForType],SymbolName[#]===\"Working\"&];\ndesymKey=SelectFirst[First/@Options[ABC4EFT`GetBasisForType],SymbolName[#]===\"DeSym\"&];\nresults={};\n"<>
   StringJoin[Table[type=Times@@MapThread[Power,{modelNames,row["Powers"]}] "D"^row["Derivatives"];
     "AppendTo[results,With[{wk=workingKey,dk=desymKey},TimeConstrained[ABC4EFT`GetBasisForType[Global`fmModel,"<>ToString[type,InputForm]<>",wk->True,dk->False],120,$Failed]]];\n",{row,types}]]<>
-  "Put[results,"<>ToString[resultFile,InputForm]<>"];If[FreeQ[results,$Failed],Print[\"FM2_ABC_SUCCESS\"];Exit[0],Exit[2]];\n";
- Export[script,source,"Text"];job=runExternal[kernelScript[wolfram,script],out,stem];If[FailureQ[job],Throw[job,"FM2TheoryStage"]];
- If[!FileExistsQ[resultFile]||!StringContainsQ[job["StandardOutput"],"FM2_ABC_SUCCESS"],Throw[fail["ABCOutput","ABC4EFT did not confirm a complete basis result."],"FM2TheoryStage"]];
- raw=Get[resultFile];If[!ListQ[raw]||Length[raw]=!=Length[types],Throw[fail["ABCOutput","ABC4EFT basis result has the wrong number of types."],"FM2TheoryStage"]];
+  "Put[results,"<>ToString[resultFile,InputForm]<>"];If[FreeQ[results,$Failed],Print[\"FM_ABC_SUCCESS\"];Exit[0],Exit[2]];\n";
+ Export[script,source,"Text"];job=runExternal[kernelScript[wolfram,script],out,stem];If[FailureQ[job],Throw[job,"FMTheoryStage"]];
+ If[!FileExistsQ[resultFile]||!StringContainsQ[job["StandardOutput"],"FM_ABC_SUCCESS"],Throw[fail["ABCOutput","ABC4EFT did not confirm a complete basis result."],"FMTheoryStage"]];
+ raw=Get[resultFile];If[!ListQ[raw]||Length[raw]=!=Length[types],Throw[fail["ABCOutput","ABC4EFT basis result has the wrong number of types."],"FMTheoryStage"]];
  Do[
-  If[!AssociationQ[raw[[i]]],Throw[fail["ABCOutput","A basis type returned no supported Association."],"FM2TheoryStage"]];
+  If[!AssociationQ[raw[[i]]],Throw[fail["ABCOutput","A basis type returned no supported Association."],"FMTheoryStage"]];
   If[raw[[i]]===<||>,AppendTo[evidence,<|"Type"->types[[i]],"Rank"->0|>];Continue[]];
-  If[!KeyExistsQ[raw[[i]],"m-basis"]||!KeyExistsQ[raw[[i]],"Kpm"],Throw[fail["ABCWorkingOutput","Expected actual Working m-basis and Kpm from ABC4EFT."],"FM2TheoryStage"]];
+  If[!KeyExistsQ[raw[[i]],"m-basis"]||!KeyExistsQ[raw[[i]],"Kpm"],Throw[fail["ABCWorkingOutput","Expected actual Working m-basis and Kpm from ABC4EFT."],"FMTheoryStage"]];
   mbasis=raw[[i]]["m-basis"];matrix=raw[[i]]["Kpm"];
-  If[!MatrixQ[matrix]||Dimensions[matrix][[2]]=!=Length[mbasis],Throw[fail["ABCMatrix","ABC physical-to-monomial matrix has inconsistent dimensions."],"FM2TheoryStage"]];
+  If[!MatrixQ[matrix]||Dimensions[matrix][[2]]=!=Length[mbasis],Throw[fail["ABCMatrix","ABC physical-to-monomial matrix has inconsistent dimensions."],"FMTheoryStage"]];
   (* Only translate columns that appear with a nonzero coefficient in Kpm.
      This skips identically vanishing Levi-Civita scalar monomials emitted in m-basis. *)
   activeCols=Select[Range[Length[mbasis]],AnyTrue[matrix[[All,#]],#=!=0&]&];
   If[activeCols==={},AppendTo[evidence,<|"Type"->types[[i]],"Rank"->0|>];Continue[]];
   translated=translateABCScalar[#,aliases]&/@mbasis[[activeCols]];
-  If[AnyTrue[translated,FailureQ],Throw[SelectFirst[translated,FailureQ],"FM2TheoryStage"]];
+  If[AnyTrue[translated,FailureQ],Throw[SelectFirst[translated,FailureQ],"FMTheoryStage"]];
   combined=Expand/@(matrix[[All,activeCols]].translated);
   Do[
-   terms=ExtractScalarTerms[Join[eft,<|"Lagrangian"->op|>]];If[FailureQ[terms],Throw[terms,"FM2TheoryStage"]];
+   terms=ExtractScalarTerms[Join[eft,<|"Lagrangian"->op|>]];If[FailureQ[terms],Throw[terms,"FMTheoryStage"]];
    canonical=scalarCanonicalAction[terms];
    If[canonical=!=0,AppendTo[operators,<|"Operator"->canonical,"Type"->types[[i]],"Dimension"->types[[i]]["Dimension"]|>]],
    {op,combined}];
   AppendTo[evidence,<|"Type"->types[[i]],"Rank"->Length[matrix]|>],{i,Length[types]}];
  <|"Operators"->operators,"Queries"->evidence,"RawResult"->resultFile|>
-],"FM2TheoryStage"];
+],"FMTheoryStage"];
 ResolvePhysicalBasis[eft_Association,request_Association,directory_String,config_Association]:=Catch[Module[
  {choice=Lookup[request,"PhysicalBasis",Automatic],dimension=Lookup[request,"MaxDimension",6],fields=eft["FieldSymbols"],parities,types,queried,operators,evidence,low,wc={},parameters,coefficient,action,mu=Unique["physicalLorentz"],physical,out=ExpandFileName[directory],abc,translated,normalization,index=0},
- If[choice=!=Automatic,Throw[If[AssociationQ[choice]&&Lookup[choice,"Kind",""]==="EFT",choice,LoadEFTModel[choice]],"FM2TheoryStage"]];
- If[Length[fields]>4,Throw[fail["ABCCapability","The automatic component-scalar adapter currently supports at most four real singlets. Supply a supported explicit physical action otherwise."],"FM2TheoryStage"]];
+ If[choice=!=Automatic,Throw[If[AssociationQ[choice]&&Lookup[choice,"Kind",""]==="EFT",choice,LoadEFTModel[choice]],"FMTheoryStage"]];
+ If[Length[fields]>4,Throw[fail["ABCCapability","The automatic component-scalar adapter currently supports at most four real singlets. Supply a supported explicit physical action otherwise."],"FMTheoryStage"]];
  abc=Lookup[config,"ABC4EFTDirectory",Missing[]];
  parities=scalarExactParities[eft];
  types=Flatten[Table[Table[<|"Powers"->p,"Derivatives"->d,"Dimension"->n+d|>,{p,Select[Tuples[Range[0,n],Length[fields]],Total[#]===n&&scalarTypeAllowed[#,fields,parities]&]}],{n,4,dimension},{d,0,dimension-n,2}],2];
  types=Select[types,#["Dimension"]>4&];
- queried=queryABC4EFTTypes[eft,types,out,"abc-basis",config];If[FailureQ[queried],Throw[queried,"FM2TheoryStage"]];
+ queried=queryABC4EFTTypes[eft,types,out,"abc-basis",config];If[FailureQ[queried],Throw[queried,"FMTheoryStage"]];
  operators=Lookup[queried["Operators"],"Operator",{}];evidence=queried["Queries"];
  (* Canonical kinetic terms and all symmetry-allowed low-dimensional potential
     structures are managed here; they are not inferred from an ABC massless EOM. *)
  low=Flatten[Table[Times@@MapThread[Power,{fields,p}] /Times@@(Factorial/@p),{n,1,4},{p,Select[Tuples[Range[0,n],Length[fields]],Total[#]===n&&scalarTypeAllowed[#,fields,parities]&]}]];
  parameters=Association[Table[f["Mass"]-><|"Dimension"->1,"Value"->1|>,{f,eft["Fields"]}]];
  action=Total[ScalarJet[#,{mu}]^2/2&/@fields];
- Do[index++;coefficient=Symbol["FeAmMatch2`Physical"<>StringTake[eft["Identity"],12]<>"`C"<>ToString[index]];
-  translated=ExtractScalarTerms[Join[eft,<|"Lagrangian"->operator|>]];If[FailureQ[translated],Throw[translated,"FM2TheoryStage"]];
+ Do[index++;coefficient=Symbol["FeAmMatch`Physical"<>StringTake[eft["Identity"],12]<>"`C"<>ToString[index]];
+  translated=ExtractScalarTerms[Join[eft,<|"Lagrangian"->operator|>]];If[FailureQ[translated],Throw[translated,"FMTheoryStage"]];
   normalization=If[MemberQ[low,operator],1,Times@@(Factorial/@Values[Counts[First[translated]["Fields"]]])];
   AppendTo[wc,coefficient];AssociateTo[parameters,coefficient-><|"Dimension"->4-First[translated]["OperatorDimension"],"Value"->1/13|>];action-=coefficient operator/normalization,{operator,Join[low,operators]}];
- physical=LoadEFTModel[<|"Schema"->"feammatch2.theory.v2","Name"->"ABCPhysical","Fields"->eft["Fields"],"Parameters"->parameters,"WilsonCoefficients"->wc,"Lagrangian"->action|>];
- If[FailureQ[physical],Throw[physical,"FM2TheoryStage"]];
+ physical=LoadEFTModel[<|"Schema"->"feammatch.theory.v2","Name"->"ABCPhysical","Fields"->eft["Fields"],"Parameters"->parameters,"WilsonCoefficients"->wc,"Lagrangian"->action|>];
+ If[FailureQ[physical],Throw[physical,"FMTheoryStage"]];
  physical=Join[physical,<|"Provider"-><|"Name"->"ABC4EFT","Directory"->ExpandFileName[abc],"InitSHA256"->IntegerString[FileHash[FileNameJoin[{abc,"Kernel","init.m"}],"SHA256"],16,64],"Queries"->evidence,"RawResult"->queried["RawResult"],"ExactSignParities"->parities,
  "Scope"->"Real scalar singlets; massless derivative types with <=3 legs vanish by momentum conservation and are excluded before querying. Non-discrete internal symmetries require an explicit component basis."|>|>];
  Put[physical,FileNameJoin[{out,"physical.wl"}]];physical
-],"FM2TheoryStage"];
+],"FMTheoryStage"];

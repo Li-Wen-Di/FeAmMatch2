@@ -1,7 +1,7 @@
 # Use the SAME Julia project/depot that generated the amplitudes.
 using JLD2, SHA
 
-isdefined(@__MODULE__, :fm2json) || include("jsonutil.jl")
+isdefined(@__MODULE__, :fmjson) || include("jsonutil.jl")
 
 function export_amplitudes(indir::String, outfile::String)
     files = filter(f -> occursin(r"^amp\d+\.jld2$",basename(f)), readdir(indir;join=true))
@@ -15,7 +15,7 @@ function export_amplitudes(indir::String, outfile::String)
         push!(records,d)
     end
     open(outfile,"w") do io
-        print(io,fm2json(Dict("schema"=>"feammatch2.feamgen.v1","amplitudes"=>records)))
+        print(io,fmjson(Dict("schema"=>"feammatch.feamgen.v1","amplitudes"=>records)))
     end
     println("Exported $(length(records)) amplitudes to $outfile")
 end

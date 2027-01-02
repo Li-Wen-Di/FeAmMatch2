@@ -1,6 +1,6 @@
 $HistoryLength=0;
 root=DirectoryName[$InputFileName,2];
-Get[root<>"/src/wolfram/FeAmMatch2.wl"];
+Get[root<>"/src/wolfram/FeAmMatch.wl"];
 test[label_,ok_]:=(Print[label,"  ",TrueQ[ok]];If[!TrueQ[ok],Exit[1]]);
 load[name_,weights_]:=With[{dir=root<>"/src/check/fixtures/"<>name<>"/"},
  CreateMatchingTask[dir<>"UV.wl",dir<>"EFTGreen.wl",<|"Loops"->0,"ParameterWeights"->weights|>]];
@@ -8,7 +8,7 @@ hard=load["odd-legs",<||>];
 soft=load["odd-legs",<|"g3"->1|>];
 test["unweighted light cubic rejected",MatchQ[PlanMatching[hard],Failure["HardLightCubic",_]]];
 test["soft cubic accepted",AssociationQ[PlanMatching[soft]]];
-audit[task_,action_]:=FeAmMatch2`Private`checkSoftInteractions[task,action,"MatchedGreen"];
+audit[task_,action_]:=FeAmMatch`Private`checkSoftInteractions[task,action,"MatchedGreen"];
 field=First[soft["EFT"]["FieldSymbols"]];
 tree=MatchTheoryTree[soft]["Lagrangian"];
 heavyMass=SelectFirst[soft["UV"]["Fields"],#["Role"]==="heavy"&]["Mass"];

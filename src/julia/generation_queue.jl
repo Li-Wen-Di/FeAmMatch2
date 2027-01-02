@@ -2,7 +2,7 @@
 # live until all workers have left, so a slow worker cannot repeat a finished job.
 function publish_generation_status(path, data)
     mktemp(dirname(path)) do tmp, io
-        write(io, fm2json(data))
+        write(io, fmjson(data))
         close(io)
         mv(tmp, path)
     end

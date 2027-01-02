@@ -1,32 +1,8 @@
-# FeAmMatch2
+# FeAmMatch
 
-**FeAmMatch2** is an automated diagrammatic two-loop effective field theory (EFT) matching package based on hard-region expansion. It matches real scalar ultraviolet (UV) theories to low-energy EFT Lagrangians from tree level through two loops (target operators up to dimension six) and outputs analytic Wilson coefficients in both the **Green basis** and a **canonically normalized physical basis**.
+**FeAmMatch** is an automated diagrammatic two-loop effective field theory (EFT) matching package based on hard-region expansion. It matches real scalar ultraviolet (UV) theories with a single heavy mass threshold to low-energy EFT Lagrangians from tree level through two loops (target operators up to dimension six) and outputs analytic Wilson coefficients in both the **Green basis** and a **canonically normalized physical basis**.
 
-For custom model specifications, the Wolfram API, parallel execution and checkpoint recovery, physics conventions, and troubleshooting, see [docs/REFERENCE.md](docs/REFERENCE.md).
-
----
-
-## Features and Scope
-
-- **End-to-end diagrammatic matching**: Supports off-shell matching at tree level ($L = 0$), one loop ($L = 1$), and two loops ($L = 2$) for target operator dimensions $d_{\max} \in \{4, 5, 6\}$.
-- **Two-loop counterterm checks**: Off-shell UV matching retains one-light-particle-irreducible (1LPI) diagrams. The UV and EFT one-loop local counterterms come from one-particle-irreducible (1PI) diagrams. One-loop matching retains the higher low-energy orders and $\mathcal{O}(\epsilon)$ terms needed at two loops. Before extracting the finite part, the package checks logarithmic pole cancellation and projects the remaining poles onto the local Green basis. It infers the overall EFT counterterms along the matching trajectory.
-- **Physical basis conversion**: Canonically normalizes the kinetic term and applies local field redefinitions. The conversion counts the matched EFT mass as soft and stops at $d_{\max}$ at every loop order.
-- **Scope**: Real scalar UV theories with a single heavy mass threshold and corresponding real scalar EFTs (canonical, diagonal UV free action stationary at the origin; nonderivative renormalizable potential; nonzero reference light masses for two-loop local pole probes).
-
-### Workflow
-
-```text
-UV.fr / EFTGreen.fr / request.json
-        │
-        ▼  FeynRules (UFO export and vertex validation)
-        ▼  QGRAF + FeAmGen 1.1.5 (off-shell 1LPI / 1PI diagrams and amplitudes)
-        ▼  FORM + OPITeR + sunsetIBP.h (hard expansion, tensor/vacuum reduction, Laurent expansion)
-        ▼  Tree / one-loop / two-loop matching (including UV & EFT counterterm responses and O(ε) terms)
-        ▼  Green-to-physical conversion (canonical normalization and field redefinitions)
-        │
-        ▼
-output/{green,physical}/*.wl & run-report.json
-```
+For custom model specifications, the Wolfram API, parallel execution and checkpoint recovery, physics conventions, [regression checks](docs/REFERENCE.md#local-regression-checks), and troubleshooting, see [docs/REFERENCE.md](docs/REFERENCE.md).
 
 ---
 
@@ -35,19 +11,19 @@ output/{green,physical}/*.wl & run-report.json
 Use paths with **ASCII characters only and no spaces** for the package directory, dependency installations, and output directories. Before running the relative script paths below, change into the package root:
 
 ```bash
-cd "/absolute/path/to/FeAmMatch2"
+cd "/absolute/path/to/FeAmMatch"
 ```
 
 | Component | Requirement | Tested version | `config.toml` key | Environment variable |
 |---|---|---|---|---|
-| Wolfram Kernel | Required | 14.3 | `WolframExecutable` | `FEAMMATCH2_WOLFRAM` |
-| Julia | Required | 1.10.12 | `JuliaExecutable` | `FEAMMATCH2_JULIA` |
-| Python | Required | 3.12.13 ($\ge 3.11$; 3.9/3.10 require `tomli`) | `PythonExecutable` | `FEAMMATCH2_PYTHON` |
-| FORM | Required | 5.0.2 | `FORMExecutable` | `FEAMMATCH2_FORM` |
-| TFORM | Optional | 5.0.0 | `TFORMExecutable` | `FEAMMATCH2_TFORM` |
-| QGRAF | Required | 4.0.5 | `QGRAFExecutable` | `FEAMMATCH2_QGRAF` |
+| Wolfram Kernel | Required | 14.3 | `WolframExecutable` | `FEAMMATCH_WOLFRAM` |
+| Julia | Required | 1.10.12 | `JuliaExecutable` | `FEAMMATCH_JULIA` |
+| Python | Required | 3.12.13 ($\ge 3.11$; 3.9/3.10 require `tomli`) | `PythonExecutable` | `FEAMMATCH_PYTHON` |
+| FORM | Required | 5.0.2 | `FORMExecutable` | `FEAMMATCH_FORM` |
+| TFORM | Optional | 5.0.0 | `TFORMExecutable` | `FEAMMATCH_TFORM` |
+| QGRAF | Required | 4.0.5 | `QGRAFExecutable` | `FEAMMATCH_QGRAF` |
 | FeynRules | Required | 2.3.49 | `FeynRulesDirectory` | `FEYNRULES_DIRECTORY` |
-| ABC4EFT | Required by `check-env.sh`, `build.sh` and automatic physical bases | 1.1.0 | `ABC4EFTDirectory` | `FEAMMATCH2_ABC4EFT` |
+| ABC4EFT | Required by `check-env.sh`, `build.sh` and automatic physical bases | 1.1.0 | `ABC4EFTDirectory` | `FEAMMATCH_ABC4EFT` |
 
 - **Bundled / managed components**: `FeAmGen 1.1.5` is installed automatically into the `packages/` Julia project by `build.sh`; `OPITeR` and `sunsetIBP.h` are distributed with the package.
 - **Tool resolution after startup**: A nonempty configuration entry takes precedence over the corresponding environment variable, followed by executable discovery.
@@ -60,9 +36,9 @@ cd "/absolute/path/to/FeAmMatch2"
 
 ### 1. Configure and verify the environment
 
-The launch scripts use `FEAMMATCH2_PYTHON` if set and nonempty, otherwise `python3` on `PATH`, **before** reading [config.toml](config.toml). This interpreter needs Python 3.11+ or Python 3.9/3.10 with `tomli` to read TOML. If needed, run `export FEAMMATCH2_PYTHON=/absolute/path/to/python3` first. Setting `PythonExecutable` alone cannot change the interpreter that reads the configuration.
+The launch scripts use `FEAMMATCH_PYTHON` if set and nonempty, otherwise `python3` on `PATH`, **before** reading [config.toml](config.toml). This interpreter needs Python 3.11+ or Python 3.9/3.10 with `tomli` to read TOML. If needed, run `export FEAMMATCH_PYTHON=/absolute/path/to/python3` first. Setting `PythonExecutable` alone cannot change the interpreter that reads the configuration.
 
-Set tool paths in `config.toml` or via the environment variables above. To select another file, run `export FM2_TOOLCHAIN=/path/to/custom.toml`. Then run:
+Set tool paths in `config.toml` or via the environment variables above. To select another file, run `export FM_TOOLCHAIN=/path/to/custom.toml`. Then run:
 
 ```bash
 bash check-env.sh
@@ -93,19 +69,19 @@ The run report records the [expansion orders](docs/REFERENCE.md#expansion-orders
 chosen for each channel.
 Set `JuliaWorkers = 1` on memory-constrained machines or `JuliaWorkers = 0` to
 launch a separate Julia process for each task. Repeated runs reuse verified
-diagram and FORM intermediates in `output/.fm2-cache/`. For a fresh graph trace,
-set `ReuseIntermediates = false`, leave `FM2_RESUME` unset and run with
-`FM2_KEEP_WORK=1`. See [cache and recovery settings](docs/REFERENCE.md#parallel-runs-and-recovery).
+diagram and FORM intermediates in `output/.fm-cache/`. For a fresh graph trace,
+set `ReuseIntermediates = false`, leave `FM_RESUME` unset and run with
+`FM_KEEP_WORK=1`. See [cache and recovery settings](docs/REFERENCE.md#parallel-runs-and-recovery).
 
 At zero external momentum, the generator can group equivalent diagrams
 when all interaction vertices are free of derivatives. The one-loop six-point
 channel still retains its light-mass correction. See
 [graph selection and zero-momentum compression](docs/REFERENCE.md#graph-selection-and-zero-momentum-compression).
 
-Outputs are written to each example's `output/` directory by default (a successful rerun replaces previous outputs). Set `FM2_OUTPUT` to write to a different directory:
+Outputs are written to each example's `output/` directory by default (a successful rerun replaces previous outputs). Set `FM_OUTPUT` to write to a different directory:
 
 ```bash
-FM2_OUTPUT="$PWD/results-example1" bash example/example1/run.sh
+FM_OUTPUT="$PWD/results-example1" bash example/example1/run.sh
 ```
 
 ---
@@ -139,10 +115,10 @@ The hard expansion uses the UV light mass $m_L$. The physical basis conversion c
 
 After the example command exits successfully, check that `run-report.json` in the selected directory has `"Status": "complete"`. A running or failed job can leave older `.wl` files in place. The bundled reference files ship without a report.
 
-Start a fresh Wolfram Kernel in the repository root. For a new run of `example1`, use the default path below or set `out = "results-example1/";` if you used the `FM2_OUTPUT` example above. To replay the bundled reference files without running the example, see [Outputs and reconstruction](docs/REFERENCE.md#outputs-and-reconstruction).
+Start a fresh Wolfram Kernel in the repository root. For a new run of `example1`, use the default path below or set `out = "results-example1/";` if you used the `FM_OUTPUT` example above. To replay the bundled reference files without running the example, see [Outputs and reconstruction](docs/REFERENCE.md#outputs-and-reconstruction).
 
 ```wolfram
-Get["src/wolfram/FeAmMatch2.wl"];
+Get["src/wolfram/FeAmMatch.wl"];
 out = "example/example1/output/";
 report = Import[out <> "run-report.json", "RawJSON"];
 If[AssociationQ[report] && report["Status"] === "complete",
@@ -160,46 +136,3 @@ If[AssociationQ[report] && report["Status"] === "complete",
 - For manual basis conversion, use `greenForConversion`. It includes the extra light-mass terms needed before the final truncation. A live `RunMatching` result provides the same precision in `result["GreenRulesForConversion"]` and the target order in `result["GreenRules"]`.
 - Pass the original `green` to `ReconstructPhysicalCoefficients`. It restores the extra terms internally.
 - Use the v3 map together with the unmodified Green rules from the same task. Regenerate older maps. An optional third argument checks the expected task identity. See the [soft-coupling conditions and reconstruction checks](docs/REFERENCE.md#basis-conversion-counting).
-
----
-
-## Regression Checks
-
-After the build, run the standard suite from the repository root.
-
-```bash
-bash src/check/run.sh
-```
-
-Wait until both examples finish before testing their outputs. The suite reads
-`example/example1/output/` and `example/example2/output/` by default. If you used
-custom directories, set [`FM2_RESULT_1` and `FM2_RESULT_2`](docs/REFERENCE.md#standard-suite)
-to the corresponding paths.
-
-The suite covers the toolchain helpers, graph generation, matching, pole
-checks and basis conversion. The counterterm omission test requires a
-retained run of `example1` and runs separately. See the
-[regression instructions](docs/REFERENCE.md#local-regression-checks) for
-that test and for checking freshly computed coefficients from both examples.
-
-## Repository Layout
-
-```text
-FeAmMatch2/
-├── config.toml          # Toolchain and runtime configuration template
-├── check-env.sh         # Environment and dependency check script
-├── build.sh             # OPITeR table extraction and Julia/FeAmGen setup
-├── docs/
-│   └── REFERENCE.md     # Custom models, Wolfram API, parallel/resume options, physics conventions
-├── example/
-│   ├── example1/        # Example 1 (with λ1, MSbar tadpoles): inputs, run script, reference outputs
-│   └── example2/        # Example 2 (λ1 = 0, heavy_tadpole_free, soft κH): inputs, script, outputs
-├── packages/            # Julia project definition, OPITeR and sunsetIBP.h assets, checksum manifest
-├── tests/               # Wolfram physics, cache, precision, and counterterm regression tests
-└── src/
-    ├── wolfram/         # Core matching, renormalization, master-integral, and basis-conversion engine
-    ├── julia/           # Off-shell scalar FeAmGen adapter and persistent worker
-    ├── python/          # UFO normalization, QGRAF runner, graph compression, FORM jobs, and CLI
-    ├── Kernel/          # Wolfram package entry point
-    └── check/           # Standard test runner, toolchain checks, and model fixtures
-```

@@ -1,4 +1,4 @@
-<|"Schema"->"feammatch2.theory.v2","Name"->"OddGreen",
+<|"Schema"->"feammatch.theory.v2","Name"->"OddGreen",
  "Fields"->{<|"Name"->"phi","Symbol"->phi,"Role"->"light","Mass"->mG|>},
  "Parameters"-><|mG-><|"Dimension"->1,"Value"->1|>,z-><|"Dimension"->0|>,c2-><|"Dimension"->2|>,c3-><|"Dimension"->1|>,c4-><|"Dimension"->0|>,c5-><|"Dimension"->-1|>,c6-><|"Dimension"->-2|>,d4-><|"Dimension"->-2|>|>,
  "WilsonCoefficients"->{z,c2,c3,c4,c5,c6,d4},

@@ -2,9 +2,9 @@
    tadpole prescriptions. Read the physical results, never the matching map. *)
 $HistoryLength=0;
 root=DirectoryName[$InputFileName,2];
-Get[root<>"/src/wolfram/FeAmMatch2.wl"];
+Get[root<>"/src/wolfram/FeAmMatch.wl"];
 assertRG[label_,ok_]:=(Print[label,"  ",TrueQ[ok]];If[!TrueQ[ok],Exit[1]]);
-exampleOut[i_]:=Replace[Environment["FM2_RESULT_"<>ToString[i]],
+exampleOut[i_]:=Replace[Environment["FM_RESULT_"<>ToString[i]],
  Except[_String]:>root<>"/example/example"<>ToString[i]<>"/output"];
 parameters={x,big,lambda0,lambda1,lambda2,kappaH,lambdaH};
 potential=x phi^2/2+big heavy^2/2+lambda0 phi^4/24+lambda1 heavy phi^2/2+
